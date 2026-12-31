@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.3.0 — headless render check.
+// The Buoy Tender's Channel v0.4.0 — headless render check.
 // Serves the game locally, drives it through the public keyboard
 // input and the __tender hook, and captures menu / channel /
 // mid-push / win / fail / portrait / wide screenshots for the
@@ -28,10 +28,10 @@ let failed = 0;
   await goto();
   let st = await page.evaluate(() => window.__tender.state());
   check('menu over live estuary', st.screen === 'menu', st.screen);
-  check('version hook 0.3.0', await page.evaluate(() => window.__tender.version) === '0.3.0');
+  check('version hook 0.4.0', await page.evaluate(() => window.__tender.version) === '0.4.0');
   check('chart lists 12 channels',
     await page.evaluate(() => document.querySelectorAll('.channel-entry').length) === 12);
-  check('no sealed entries at M3', await page.evaluate(() =>
+  check('no sealed entries at M4', await page.evaluate(() =>
     document.querySelectorAll('.channel-entry.sealed').length) === 0);
   check('chart names the IV-VI signs', await page.evaluate(() => {
     const t = document.getElementById('channel-list').textContent;
@@ -125,6 +125,27 @@ let failed = 0;
     await shot(path.join(SHOTS, shotName));
   }
 
+  // M4 systems live: VII ebb countdown chip, VIII anchor chip,
+  // IX winch chip; Q/E denials named where sealed.
+  await page.evaluate(() => window.__tender.start(7));
+  await page.waitForTimeout(600);
+  st = await page.evaluate(() => window.__tender.state());
+  check('channel VII ebb live with countdown', st.systems.tide === true &&
+    st.nextEbb === 4 && await page.evaluate(() =>
+      /next ebb in 4/.test(document.getElementById('rule-chips').textContent)),
+    JSON.stringify(st));
+  await page.keyboard.press('KeyQ');
+  await page.waitForTimeout(300);
+  check('Q on VII denied by name (anchor wakes VIII)', await page.evaluate(() =>
+    /wakes in VIII/.test(document.getElementById('readout').textContent)));
+  await shot(path.join(SHOTS, 'channel7.png'));
+  await page.evaluate(() => window.__tender.start(9));
+  await page.waitForTimeout(600);
+  st = await page.evaluate(() => window.__tender.state());
+  check('channel IX all systems live, 3 hauls', st.systems.tide && st.systems.anchor &&
+    st.systems.winch && st.haulsLeft === 3, JSON.stringify(st));
+  await shot(path.join(SHOTS, 'channel9.png'));
+
   check('no console errors (1600x900)', errors.length === 0, errors.join(' | '));
   await close();
 }
@@ -138,9 +159,9 @@ let failed = 0;
   // Channel XII (hardest) active play at 1280 for the scorecard.
   await page.evaluate(() => window.__tender.start(12));
   await page.waitForTimeout(600);
-  await pressLine(page, 'SSWSEEE');
+  await pressLine(page, 'NNNN');
   st = await page.evaluate(() => window.__tender.state());
-  check('channel XII active play', st.roman === 'XII' && st.moves === 7 && st.status === 'sailing',
+  check('channel XII active play', st.roman === 'XII' && st.moves === 4 && st.status === 'sailing',
     JSON.stringify(st));
   await shot(path.join(SHOTS, 'channel12-1280.png'));
   check('no console errors (1280x720)', errors.length === 0, errors.join(' | '));

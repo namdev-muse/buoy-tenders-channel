@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.3.0 — smoke tests for the pure sim.
+// The Buoy Tender's Channel v0.4.0 — smoke tests for the pure sim.
 import {
   VERSION, CHANNELS, SYSTEMS, SYSTEM_WAKES, createState, applyMove,
   legalMoves, mooredFlags, allMoored, rankFor, solve, cellBlocker,
@@ -12,11 +12,11 @@ function check(name, cond, extra) {
   else { failed++; console.error('  FAIL ' + name + (extra !== undefined ? ' — ' + extra : '')); }
 }
 
-check('version 0.3.0', VERSION === '0.3.0');
-check('twelve channels open at M3', CHANNELS.length === 12);
+check('version 0.4.0', VERSION === '0.4.0');
+check('twelve channels open at M4', CHANNELS.length === 12);
 check('romans I-XII', CHANNELS.map((c) => c.roman).join(' ') === 'I II III IV V VI VII VIII IX X XI XII');
-check('sawtooth pars 10/16/24/17/26/21/19/28/22/27/24/29',
-  CHANNELS.map((c) => c.par).join('/') === '10/16/24/17/26/21/19/28/22/27/24/29');
+check('sawtooth pars 10/16/24/17/26/21/17/27/20/24/22/31',
+  CHANNELS.map((c) => c.par).join('/') === '10/16/24/17/26/21/17/27/20/24/22/31');
 check('inert signs IV ebb, V anchor, VI winch, none on I-III',
   CHANNELS.slice(0, 3).every((c) => !c.sign) &&
   CHANNELS[3].sign.kind === 'ebb' && CHANNELS[4].sign.kind === 'anchor' &&
@@ -91,9 +91,35 @@ for (const c of CHANNELS) {
     sol && sol.par);
 }
 
-// Sealed depth systems: flags false, helpers bound and exact.
-check('systems still sealed at M3',
-  SYSTEMS.tide === false && SYSTEMS.anchor === false && SYSTEMS.winch === false);
+// Depth systems unsealed at M4: tide VII, anchor VIII, winch IX,
+// combined X-XII; I-VI still water (signs inert).
+check('systems unsealed at M4',
+  SYSTEMS.tide === true && SYSTEMS.anchor === true && SYSTEMS.winch === true);
+check('per-channel systems wake VII/VIII/IX, combined X-XII',
+  CHANNELS.slice(0, 6).every((c) => !c.systems || !c.systems.tide) &&
+  CHANNELS[6].systems.tide && !CHANNELS[6].systems.anchor &&
+  CHANNELS[7].systems.tide && CHANNELS[7].systems.anchor && !CHANNELS[7].systems.winch &&
+  CHANNELS.slice(8).every((c) => c.systems.tide && c.systems.anchor && c.systems.winch) &&
+  CHANNELS.slice(6).every((c) => ['N','E','S','W'].includes(c.tideDir)));
+// Binding rules through applyMove.
+const VII = CHANNELS[6];
+let vs = createState(VII);
+for (let i = 0; i < 3; i++) vs = applyMove(VII, vs, 'hold').state;
+const ebb = applyMove(VII, vs, 'hold');
+check('ebb fires on the 4th move and is named',
+  ebb.ok && ebb.events.some((e) => e.type === 'drift' || e.type === 'drift-blocked'));
+check('anchor sealed on VII (denied, free)',
+  (() => { const r = applyMove(VII, createState(VII), 'a');
+    return !r.ok && /wakes in VIII/.test(r.denial) && r.state.moves === 0; })());
+check('winch sealed on VIII (denied, free)',
+  (() => { const r = applyMove(CHANNELS[7], createState(CHANNELS[7]), 'f');
+    return !r.ok && /wakes in IX/.test(r.denial) && r.state.moves === 0; })());
+check('anchor with no buoy alongside denied by name',
+  (() => { const VIII = CHANNELS[7];
+    const far = { ...createState(VIII), tender: { x: 0, y: 0 },
+      buoys: VIII.buoys.map((b) => ({ x: b.x, y: b.y })) };
+    const r = applyMove(VIII, far, 'a');
+    return !r.ok && /no buoy alongside/.test(r.denial); })());
 check('system wakes VII/VIII/IX',
   SYSTEM_WAKES.tide === 'VII' && SYSTEM_WAKES.anchor === 'VIII' && SYSTEM_WAKES.winch === 'IX');
 check('tide every 4th move', TIDE_EVERY === 4 && tideTurn(4) && tideTurn(8) &&

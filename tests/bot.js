@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.3.0 — bot certification.
+// The Buoy Tender's Channel v0.4.0 — bot certification.
 // Solver moors at par rank S on I-XII; the greedy nearest-buoy
 // push strategy FAILS every channel; random legal sailing wins at
 // most 5% (2000 seeded trials); holding station forever never
@@ -126,6 +126,27 @@ for (const level of CHANNELS) {
   while (hold.status === 'sailing') hold = applyMove(level, hold, 'hold').state;
   check('channel ' + level.roman + ' holding station never wins',
     hold.status === 'spent');
+}
+
+// M4 ablation: every live system is load-bearing — switching it
+// off makes the channel dearer or unsolvable, and the solver line
+// actually uses anchor/winch where they wake.
+for (const level of CHANNELS.slice(6)) {
+  const sol = solve(level);
+  if (level.systems.anchor) check('channel ' + level.roman + ' solver line drops an anchor',
+    sol.line.includes('a'), sol.line.join(''));
+  if (level.systems.winch) check('channel ' + level.roman + ' solver line hauls the winch',
+    sol.line.includes('f'), sol.line.join(''));
+  check('channel ' + level.roman + ' solver line holds at most once',
+    sol.line.filter((d) => d === 'hold').length <= 1, sol.line.join(''));
+  for (const sys of Object.keys(level.systems)) {
+    const abl = solve(level, { disable: sys, maxPar: level.par, maxExpansions: 3000000 });
+    const verdict = !abl ? 'no line at/under par (dearer or none)' : abl.capped ? 'capped' : 'par ' + abl.par;
+    check('channel ' + level.roman + ' ablation: ' + sys + ' off is dearer/none',
+      !abl, verdict);
+    console.log('    channel ' + level.roman + ' ablation ' + sys + ' off -> ' + verdict +
+      ' (par ' + level.par + ')');
+  }
 }
 
 console.log('bot: ' + passed + ' passed, ' + failed + ' failed');
