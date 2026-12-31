@@ -39,7 +39,7 @@ cannot be hauled back.
 
 ![Channel I, First Moorings](docs/screenshots/channel1.png)
 
-## Channels (v0.4.0)
+## Channels (v0.5.0)
 
 | Channel | Name | Buoys | Par | Moves |
 |---|---|---|---|---|
@@ -80,7 +80,12 @@ its channel dearer or unsolvable (tests/bot.js).
 - Three.js 0.160.0 via unpkg import map, no build step, static
   files on GitHub Pages. ACES tone mapping, soft shadows,
   RoomEnvironment IBL, DPR capped at 1.75, desktop-first with a
-  playable portrait layout.
+  playable portrait layout. The dawn estuary is layered —
+  harbour quay and crane, pine-crested headlands, lighthouse,
+  mist banks, gulls, moored boats and a far channel-marker row
+  behind the timber-framed reach; the tender trails funnel
+  smoke and wake foam, and every push, drift and mooring
+  answers with splash rings and a named readout.
 - `physics.js` is the pure deterministic sim (no DOM, no
   randomness): pushing, named denials, moorings, ranks, the
   exact solver, and the binding tide/anchor/winch rules.

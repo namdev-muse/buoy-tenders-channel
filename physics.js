@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.4.0 — pure simulation.
+// The Buoy Tender's Channel v0.5.0 — pure simulation.
 // No DOM, no rendering, no randomness: the channel grid, buoy
 // pushing, moorings, ranks and the exact solver live here so the
 // smoke and bot harnesses can certify every channel headlessly.
@@ -12,7 +12,7 @@
 // of moves; rank S at par, A at par+2, B inside the budget
 // (par+4). There is no oracle: nothing here suggests where to sail.
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 export const DIRS = {
   N: { dx: 0, dy: -1, name: 'north' },

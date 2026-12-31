@@ -1,4 +1,4 @@
-/* The Buoy Tender's Channel v0.1.0 — harbour-chart UI kit.
+/* The Buoy Tender's Channel v0.5.0 — harbour-chart UI kit.
    Aged chart paper, ink navy, brass, wax seal. Custom-authored
    for this game; no generic panel/button defaults. */
 :root {
@@ -229,3 +229,60 @@ body { font-family: var(--serif); color: var(--ink); }
   font-weight: 700;
 }
 .chart-btn.sealed-btn { opacity: 0.55; }
+
+/* ---- M5 PEAK pass: legibility, showpiece chart, end card off the board ---- */
+#move-box { min-width: 112px; }
+#move-sub { white-space: nowrap; font-size: 12px; }
+#chart-card { width: min(378px, 42vw); }
+#chart-card::after, #harbour-chart::after {
+  content: ""; position: absolute; inset: 5px; pointer-events: none;
+  border: 1px solid rgba(169,124,47,.4); border-radius: 3px 11px 4px 10px;
+}
+#chart-card { position: absolute; }
+#harbour-chart { position: relative; }
+#legend { font-size: 12.5px; }
+.rule-chip { font-size: 12.5px; padding: 4px 10px 3px; }
+.rule-chip.urgent {
+  background: rgba(156,43,46,.16); border-color: var(--wax); color: var(--wax);
+  animation: ebb-urgent 1s ease-in-out infinite alternate;
+}
+@keyframes ebb-urgent { from { box-shadow: 0 0 0 rgba(156,43,46,0); } to { box-shadow: 0 0 9px rgba(156,43,46,.45); } }
+#readout { font-size: 15px; }
+#banner {
+  background: linear-gradient(180deg, rgba(23,56,63,.88), rgba(23,56,63,.78));
+  border: 1.5px solid var(--brass-bright); border-radius: 3px 12px 3px 12px;
+  padding: 8px 22px 7px; box-shadow: 0 10px 26px rgba(10,24,30,.4);
+}
+#compass { float: right; width: 74px; height: 74px; margin: 2px 0 6px 12px; opacity: .92; }
+#game-title { text-shadow: 0 1px 0 rgba(255,252,240,.9), 0 3px 10px rgba(169,124,47,.25); }
+#harbour-chart { padding: 18px 24px 14px; }
+#channel-list { gap: 6px; margin-top: 10px; }
+.channel-entry { padding: 5px 10px 4px; }
+.channel-entry .cname { font-size: 15px; }
+.channel-entry .cmeta { font-size: 11.5px; }
+#menu-sub { margin-bottom: 10px; }
+#settings { margin-top: 11px; padding-top: 10px; }
+#menu-keys { margin-top: 9px; }
+/* End card docks right so the settled board stays visible. */
+#endcard { justify-content: flex-end; padding: 26px 34px; background: rgba(16,36,42,.16); }
+#endcard .chart-page { width: min(430px, 92vw); }
+@media (max-aspect-ratio: 1/1) {
+  #endcard { justify-content: center; align-items: flex-end; padding: 14px; }
+  #compass { width: 54px; height: 54px; }
+  #move-box { min-width: 96px; }
+}
+#game-title { font-size: clamp(30px, 3.3vw, 42px); }
+@media (max-height: 800px) and (min-aspect-ratio: 1/1) {
+  #harbour-chart { padding: 13px 22px 10px; }
+  #compass { width: 56px; height: 56px; }
+  #game-title { font-size: 34px; margin: 2px 0 5px; }
+  #menu-sub { font-size: 13.5px; margin-bottom: 8px; }
+  .chart-btn.big { font-size: 17px; padding: 9px 20px 8px; }
+  #channel-list { gap: 5px; margin-top: 8px; }
+  .channel-entry { padding: 4px 9px 3px; }
+  .channel-entry .roman { font-size: 11px; }
+  .channel-entry .cname { font-size: 14px; }
+  .channel-entry .cmeta { font-size: 11px; }
+  #settings { margin-top: 8px; padding-top: 8px; font-size: 12px; }
+  #menu-keys { margin-top: 7px; font-size: 11.5px; line-height: 1.4; }
+}
