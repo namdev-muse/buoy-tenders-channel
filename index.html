@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Buoy Tender's Channel</title>
+<meta name="description" content="A 3D dawn-estuary channel-marking puzzle. Sail the tender, push every channel buoy onto its mooring ring, and mind the rock you cannot haul back from.">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css?v=0.1.0">
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="floaters" aria-hidden="true"></div>
+
+<div id="hud" class="hidden">
+  <section id="chart-card" aria-label="Channel chart">
+    <div class="chart-head">
+      <h1 id="channel-name">First Moorings</h1>
+      <div id="move-box" aria-label="Moves remaining">
+        <span id="move-count">14</span>
+        <span id="move-sub">moves left · par 10</span>
+        <span id="move-meter" aria-hidden="true"><span id="move-fill"></span></span>
+      </div>
+    </div>
+    <p id="channel-sub">A short reach below the harbour wall · Channel I</p>
+    <div id="moor-row" aria-label="Buoys moored">
+      <span id="moor-pips"></span>
+      <span id="moor-note">moored 0 / 2</span>
+      <span id="sailed-note">sailed 0</span>
+    </div>
+    <p id="hint"></p>
+    <div id="legend" aria-label="Buoy legend">
+      <span><i class="sw crimson"></i>crimson cone</span>
+      <span><i class="sw emerald"></i>emerald can</span>
+      <span><i class="sw amber"></i>amber sphere</span>
+      <span><i class="sw ring"></i>mooring ring</span>
+    </div>
+    <div id="rule-chips"></div>
+    <p id="readout" role="status">The tender rides at dawn. Sail her with the arrow keys.</p>
+  </section>
+
+  <div id="banner" class="hidden" role="status"></div>
+
+  <nav id="controls" aria-label="Tender controls">
+    <button id="hold-btn" class="chart-btn" title="Hold station (Space)"><span>Hold station</span><kbd>Space</kbd></button>
+    <button id="restart-btn" class="chart-btn" title="Sail the channel anew (Shift+R twice)"><span>Anew</span><kbd>⇧R</kbd></button>
+    <button id="pause-btn" class="chart-btn" title="Rest at anchor (P)"><span>Rest</span><kbd>P</kbd></button>
+    <button id="mute-btn" class="chart-btn" title="Sound (M)"><span>Sound</span><kbd>M</kbd></button>
+    <button id="menu-btn" class="chart-btn" title="Harbour chart (Esc)"><span>Chart</span><kbd>Esc</kbd></button>
+  </nav>
+</div>
+
+<div id="pause-card" class="overlay hidden">
+  <section class="chart-page pause-page">
+    <p class="chart-kicker">At anchor</p>
+    <h2>Tea in the wheelhouse</h2>
+    <p class="pause-body">The buoys ride exactly as you left them.</p>
+    <div class="end-actions">
+      <button id="resume-btn" class="chart-btn primary"><span>Back to the channel</span><kbd>P</kbd></button>
+      <button id="pause-menu-btn" class="chart-btn"><span>Harbour chart</span><kbd>Esc</kbd></button>
+    </div>
+  </section>
+</div>
+
+<div id="endcard" class="overlay hidden">
+  <section class="chart-page end-page">
+    <p class="chart-kicker" id="end-kicker">Channel I · entered in the harbour log</p>
+    <h2 id="end-title">Every mark on its ring</h2>
+    <div id="rank-seal" aria-hidden="true"><span id="rank-letter">S</span></div>
+    <p id="end-body"></p>
+    <div class="end-actions">
+      <button id="end-next" class="chart-btn primary"><span>Next channel</span><kbd>↵</kbd></button>
+      <button id="end-replay" class="chart-btn"><span>Sail again</span><kbd>⇧R</kbd></button>
+      <button id="end-menu" class="chart-btn"><span>Harbour chart</span><kbd>Esc</kbd></button>
+    </div>
+  </section>
+</div>
+
+<div id="menu" class="overlay">
+  <section id="harbour-chart" aria-label="Harbour chart">
+    <div class="chart-title-block">
+      <p class="chart-kicker">Estuary of the Low Sun · surveyed at dawn</p>
+      <h1 id="game-title">The Buoy Tender's<br>Channel</h1>
+      <p id="menu-sub">Sail the tender one cell at a time. Push every buoy onto
+      its colour-matched ring before the moves run out — a buoy hard
+      against rock cannot be hauled back.</p>
+    </div>
+    <button id="play-btn" class="chart-btn primary big"><span id="play-label">Sail Channel I</span><kbd>↵</kbd></button>
+    <ol id="channel-list" aria-label="Channels"></ol>
+    <div id="settings" aria-label="Settings">
+      <label>Camera sway <input id="set-shake" type="range" min="0" max="100" value="60"></label>
+      <label>Reduce flashing <input id="set-flash" type="checkbox"></label>
+      <label>Sound <input id="set-volume" type="range" min="0" max="100" value="70"></label>
+    </div>
+    <p id="menu-keys">Arrows / WASD or click a neighbouring cell to sail ·
+    Space holds station · Shift+R twice sails anew · P rest · M sound · Esc chart</p>
+  </section>
+</div>
+
+<script type="module" src="game.js?v=0.1.0"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+# The Buoy Tender's Channel
+
+A 3D dawn-estuary channel-marking puzzle built with Three.js.
+Sail the tender one cell at a time; sailing into a channel buoy
+pushes it one cell if the water beyond is open. Moor every buoy
+on its colour-matched ring inside the move budget — and mind
+which side you push from, because a buoy hard against rock
+cannot be hauled back.
+
+**Play:** https://namdev-muse.github.io/buoy-tenders-channel/
+
+![The harbour chart over the dawn estuary](docs/screenshots/menu.png)
+
+## How to play
+
+- **arrow keys / WASD**, or click a neighbouring cell, to sail
+  the tender one cell. Sailing into a buoy pushes it; rock,
+  sand shoals, the channel edge and other buoys block the push.
+  Every denial is named in the readout and costs no move.
+- **Space** holds station (spends a move). **Shift+R** twice
+  sails the channel anew. **P** rests at anchor, **M** toggles
+  sound, **Esc** returns to the harbour chart.
+- Buoys are told apart by colour *and* topmark: the crimson
+  cone, the emerald can, the amber sphere. Each ring carries a
+  ghost of the topmark that belongs on it.
+- Par is the solver-optimal number of moves. Rank **S** at par,
+  **A** at par+2, **B** inside the budget (par+4). Best ranks
+  are stamped in wax on the harbour chart.
+- Legal sail cells light around the tender — where she *can*
+  sail, never where she should. There is no oracle.
+
+![Channel I, First Moorings](docs/screenshots/channel1.png)
+
+## Channels (v0.1.0)
+
+| Channel | Name | Buoys | Par | Moves |
+|---|---|---|---|---|
+| I | First Moorings | 2 | 10 | 14 |
+| II | The Long Reach | 2 | 16 | 20 |
+| III | Three Marks at Dawn | 3 | 24 | 28 |
+
+Channels IV–XII are sealed in the chart and surveyed in later
+milestones. Three systems wait sealed as "?" chips: the **ebb
+tide** (VII — every 4th move unanchored buoys drift down-tide),
+the **anchor** (VIII — pin a buoy against the ebb), and the
+**winch** (IX — haul a buoy back toward the tender).
+
+Every channel is solver-certified: an exact A* solver moors at
+par rank S, a greedy nearest-buoy push strategy fails every
+channel (it shoulders the crimson buoy east into the rock's
+shadow and stalls), and random legal sailing wins 0.00% of 2000
+seeded trials on each channel.
+
+## Tech
+
+- Three.js 0.160.0 via unpkg import map, no build step, static
+  files on GitHub Pages. ACES tone mapping, soft shadows,
+  RoomEnvironment IBL, DPR capped at 1.75, desktop-first with a
+  playable portrait layout.
+- `physics.js` is the pure deterministic sim (no DOM, no
+  randomness): pushing, named denials, moorings, ranks, the
+  exact solver, and the sealed tide/anchor/winch helpers.
+- WebAudio-synthesized harbour sounds: water lap, engine chug,
+  buoy bell, mooring clunk. Settings (camera sway, reduce
+  flashing, volume) persist in `localStorage`.
+- Tests: `npm test` (smoke + bot certification + tail check),
+  `npm run render-check` (headless Chromium screenshots +
+  state assertions). `npm run serve` for local play.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

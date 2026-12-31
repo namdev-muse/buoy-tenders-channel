@@ -1,0 +1,1149 @@
+// The Buoy Tender's Channel v0.1.0 — 3D dawn-estuary channel-marking
+// puzzle. Sail the tender one cell; sailing into a buoy pushes it.
+// Moor every buoy on its colour-matched ring inside the move budget.
+// Three.js 0.160.0 via unpkg import map; sim in physics.js.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  VERSION, CHANNELS, DIRS, createState, applyMove, legalMoves,
+  mooredFlags, BUOY_KINDS,
+} from './physics.js?v=0.1.0';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const UNLOCK_ALL = params.get('unlock') === '1';
+
+// Sealed chart entries IV-XII (built in later milestones).
+const SEALED = [
+  ['IV', 'The Shoal Gate', 'sealed · surveyed soon'],
+  ['V', 'Gullwater Bend', 'sealed · surveyed soon'],
+  ['VI', 'The Harbour Mouth', 'sealed · surveyed soon'],
+  ['VII', 'Ebbwater', 'sealed · the ebb tide wakes'],
+  ['VIII', 'Anchor Watch', 'sealed · the anchor wakes'],
+  ['IX', 'The Winch', 'sealed · the winch wakes'],
+  ['X', 'Cross-Tide', 'sealed · systems combine'],
+  ['XI', 'The Narrow Gut', 'sealed · systems combine'],
+  ['XII', "The Tender's Channel", 'sealed · the whole estuary'],
+];
+const COLOR_HEX = { crimson: 0xb23a3a, emerald: 0x2e7d5b, amber: 0xd99a2b };
+
+// ---------- settings + progress ----------
+const settings = Object.assign(
+  { shake: 60, flash: false, volume: 70, muted: false },
+  JSON.parse(localStorage.getItem('buoy-tenders-channel-settings') || '{}'));
+const progress = Object.assign({ best: {}, last: 1 },
+  JSON.parse(localStorage.getItem('buoy-tenders-channel-progress') || '{}'));
+function saveSettings() {
+  localStorage.setItem('buoy-tenders-channel-settings', JSON.stringify(settings));
+}
+function saveProgress() {
+  localStorage.setItem('buoy-tenders-channel-progress', JSON.stringify(progress));
+}
+
+// ---------- audio: synthesized harbour sounds ----------
+let audio = null;
+function ensureAudio() {
+  if (audio) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const master = ctx.createGain();
+  master.gain.value = settings.muted ? 0 : settings.volume / 100 * 0.9;
+  master.connect(ctx.destination);
+  audio = { ctx, master };
+}
+function tone(freq, dur, type = 'sine', gain = 0.2, slideTo = null, delay = 0) {
+  if (!audio) return;
+  const { ctx, master } = audio;
+  const t = ctx.currentTime + delay;
+  const osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(freq, t);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g); g.connect(master); osc.start(t); osc.stop(t + dur + 0.05);
+}
+function noiseBurst(dur, freq, gain = 0.15, delay = 0) {
+  if (!audio) return;
+  const { ctx, master } = audio;
+  const t = ctx.currentTime + delay;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = freq;
+  const g = ctx.createGain(); g.gain.value = gain;
+  src.connect(filter); filter.connect(g); g.connect(master); src.start(t);
+}
+const sfx = {
+  sail() { noiseBurst(0.35, 520, 0.10); tone(96, 0.22, 'triangle', 0.10, 74); tone(96, 0.18, 'triangle', 0.07, 70, 0.16); },
+  push() { noiseBurst(0.4, 380, 0.16); tone(140, 0.3, 'sine', 0.16, 88); this.bell(0.05); },
+  bell(gain = 0.12) { tone(1318, 0.7, 'sine', gain); tone(1975, 0.45, 'sine', gain * 0.5); },
+  moored() { this.bell(0.2); tone(784, 0.5, 'sine', 0.12, null, 0.08); noiseBurst(0.25, 900, 0.08, 0.02); },
+  unmoored() { tone(523, 0.35, 'sine', 0.1, 392); },
+  denial() { tone(110, 0.18, 'square', 0.05, 82); noiseBurst(0.12, 240, 0.08); },
+  hold() { noiseBurst(0.3, 640, 0.06); },
+  win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.7, 'sine', 0.14, null, i * 0.13)); this.bell(0.16); },
+  spent() { tone(330, 0.6, 'sine', 0.12, 220); tone(220, 0.8, 'sine', 0.1, 165, 0.2); },
+  tick() { tone(880, 0.06, 'sine', 0.035); },
+  gull() { tone(1560, 0.28, 'sine', 0.028, 1180); tone(1420, 0.22, 'sine', 0.02, 1090, 0.3); },
+};
+
+// ---------- renderer / scene ----------
+const canvas = $('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xc8b8a4, 30, 95);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 220);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const hemi = new THREE.HemisphereLight(0xf6d9b8, 0x2c4a4e, 0.85);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffd9a3, 2.4);
+sun.position.set(14, 9, -7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -11; sun.shadow.camera.right = 11;
+sun.shadow.camera.top = 11; sun.shadow.camera.bottom = -11;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9fc4cc, 0.5);
+fill.position.set(-9, 7, 10);
+scene.add(fill);
+
+// Sky dome: dawn gradient, slate-violet zenith to apricot horizon.
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(110, 24, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {},
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `varying vec3 vP;
+      void main(){
+        float h = normalize(vP).y;
+        vec3 zen = vec3(0.36,0.42,0.55);
+        vec3 mid = vec3(0.78,0.68,0.60);
+        vec3 hor = vec3(0.98,0.76,0.52);
+        vec3 c = h > 0.18 ? mix(mid, zen, smoothstep(0.18,0.75,h))
+                          : mix(hor, mid, smoothstep(-0.06,0.18,h));
+        gl_FragColor = vec4(c,1.0);
+      }`,
+  }));
+scene.add(sky);
+
+// Low sun disc + glow, east-north-east.
+function glowSprite(color, scale, opacity) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  grad.addColorStop(0, color); grad.addColorStop(1, 'rgba(255,190,120,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(c), transparent: true, opacity,
+    depthWrite: false, fog: false,
+  }));
+  sp.scale.set(scale, scale, 1);
+  return sp;
+}
+const sunDisc = glowSprite('rgba(255,226,170,1)', 15, 0.95);
+sunDisc.position.set(26, 5.5, -40);
+scene.add(sunDisc);
+const sunCore = glowSprite('rgba(255,244,214,1)', 5.5, 1);
+sunCore.position.copy(sunDisc.position);
+scene.add(sunCore);
+
+// ---------- procedural textures ----------
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+const waterTex = canvasTexture(512, 512, (g, w, h) => {
+  g.fillStyle = '#2c565f'; g.fillRect(0, 0, w, h);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 900; i++) {
+    const x = rnd() * w, y = rnd() * h, len = 8 + rnd() * 30;
+    g.strokeStyle = rnd() > 0.82 ? 'rgba(246,205,150,0.20)' : 'rgba(190,220,214,0.13)';
+    g.lineWidth = 1 + rnd() * 1.6;
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + len / 2, y - 2 + rnd() * 4, x + len, y);
+    g.stroke();
+  }
+});
+waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping;
+waterTex.repeat.set(26, 26);
+const sandTex = canvasTexture(256, 256, (g, w, h) => {
+  g.fillStyle = '#c9ab7c'; g.fillRect(0, 0, w, h);
+  let seed = 31;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = rnd() > 0.5 ? 'rgba(140,108,66,0.35)' : 'rgba(238,220,178,0.4)';
+    g.fillRect(rnd() * w, rnd() * h, 2, 2);
+  }
+});
+const stripeTex = (hex) => canvasTexture(128, 128, (g, w, h) => {
+  g.fillStyle = '#f3ead2'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#' + hex.toString(16).padStart(6, '0');
+  g.fillRect(0, 0, w, h * 0.34); g.fillRect(0, h * 0.62, w, h * 0.38);
+  g.fillStyle = 'rgba(40,50,60,0.18)';
+  for (let i = 0; i < 26; i++) g.fillRect(Math.random() * w, Math.random() * h, 3, 7);
+});
+
+// ---------- materials ----------
+const MAT = {
+  water: new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.32, metalness: 0.05 }),
+  tar: new THREE.MeshStandardMaterial({ color: 0x2e2a26, roughness: 0.82 }),
+  hullRed: new THREE.MeshStandardMaterial({ color: 0x7e3436, roughness: 0.62 }),
+  cream: new THREE.MeshStandardMaterial({ color: 0xf0e4c8, roughness: 0.7 }),
+  deck: new THREE.MeshStandardMaterial({ color: 0x8a6b48, roughness: 0.9 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xb08a3e, roughness: 0.35, metalness: 0.75 }),
+  iron: new THREE.MeshStandardMaterial({ color: 0x3c4248, roughness: 0.55, metalness: 0.6 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x24383e, roughness: 0.15, metalness: 0.3, emissive: 0xffb45e, emissiveIntensity: 0.35 }),
+  rock: new THREE.MeshStandardMaterial({ color: 0x6d655c, roughness: 0.95, flatShading: true }),
+  rockDark: new THREE.MeshStandardMaterial({ color: 0x554e47, roughness: 0.95, flatShading: true }),
+  sand: new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1 }),
+  reed: new THREE.MeshStandardMaterial({ color: 0x5c7247, roughness: 0.9 }),
+  foam: new THREE.MeshBasicMaterial({ color: 0xf6efdc, transparent: true, opacity: 0.34, depthWrite: false }),
+  post: new THREE.MeshStandardMaterial({ color: 0x4c3d2c, roughness: 0.9 }),
+  headland: new THREE.MeshStandardMaterial({ color: 0x46586a, roughness: 1, flatShading: true }),
+  headlandFar: new THREE.MeshStandardMaterial({ color: 0x6b7c8c, roughness: 1, flatShading: true }),
+  gull: new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.8, side: THREE.DoubleSide }),
+};
+
+// Open estuary water beyond the channel.
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(190, 190), MAT.water);
+sea.rotation.x = -Math.PI / 2;
+sea.position.y = -0.06;
+sea.receiveShadow = true;
+scene.add(sea);
+
+// ---------- background: headland, lighthouse, mist, gulls ----------
+function ridge(width, height, seedStart) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-width / 2, 0);
+  let seed = seedStart;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const steps = 16;
+  for (let i = 0; i <= steps; i++) {
+    const x = -width / 2 + (width * i) / steps;
+    const y = height * (0.35 + 0.65 * Math.sin((i / steps) * Math.PI)) * (0.7 + rnd() * 0.55);
+    shape.lineTo(x, y);
+  }
+  shape.lineTo(width / 2, 0); shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+}
+const farRidge = new THREE.Mesh(ridge(150, 13, 101), MAT.headlandFar);
+farRidge.position.set(-8, 0, -31);
+scene.add(farRidge);
+const nearRidge = new THREE.Mesh(ridge(120, 9.5, 207), MAT.headland);
+nearRidge.position.set(14, 0, -22);
+scene.add(nearRidge);
+const westRidge = new THREE.Mesh(ridge(90, 6.5, 313), MAT.headland);
+westRidge.position.set(-30, 0, -18);
+westRidge.rotation.y = 0.7;
+scene.add(westRidge);
+
+// Lighthouse silhouette on the near headland (background only).
+const lighthouse = new THREE.Group();
+{
+  const towerTex = canvasTexture(64, 128, (g, w, h) => {
+    g.fillStyle = '#efe6d2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#9c3a3a'; g.fillRect(0, h * 0.22, w, h * 0.2); g.fillRect(0, h * 0.62, w, h * 0.2);
+  });
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.25, 6.4, 14),
+    new THREE.MeshStandardMaterial({ map: towerTex, roughness: 0.8 }));
+  tower.position.y = 3.2;
+  const lampRoom = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.9, 10), MAT.iron);
+  lampRoom.position.y = 6.85;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.8, 10), MAT.tar);
+  cap.position.y = 7.7;
+  const lamp = glowSprite('rgba(255,214,140,0.95)', 4.2, 0.85);
+  lamp.position.y = 6.85;
+  const cottage = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 1.7), MAT.cream);
+  cottage.position.set(2.1, 0.65, 0.4);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.0, 0.9, 4), MAT.hullRed);
+  roof.position.set(2.1, 1.75, 0.4); roof.rotation.y = Math.PI / 4; roof.scale.z = 0.62;
+  lighthouse.add(tower, lampRoom, cap, lamp, cottage, roof);
+  lighthouse.position.set(13.5, 3.4, -21.5);
+  scene.add(lighthouse);
+}
+
+// Drifting mist banks.
+const mists = [];
+for (let i = 0; i < 7; i++) {
+  const mist = glowSprite('rgba(240,232,216,0.55)', 16 + i * 3, 0.16);
+  mist.position.set(-30 + i * 10, 1.6 + (i % 3), -18 - (i % 4) * 6);
+  mist.scale.y = mist.scale.x * 0.22;
+  scene.add(mist); mists.push(mist);
+}
+
+// Gulls circling the estuary.
+const gulls = [];
+for (let i = 0; i < 6; i++) {
+  const gull = new THREE.Group();
+  const wingGeo = new THREE.BufferGeometry();
+  wingGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+    0, 0, 0.14, 0.85, 0.1, -0.05, 0, 0, -0.2,
+  ]), 3));
+  wingGeo.computeVertexNormals();
+  const wl = new THREE.Mesh(wingGeo, MAT.gull);
+  const wr = new THREE.Mesh(wingGeo, MAT.gull);
+  wr.scale.x = -1;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.3, 3, 6), MAT.gull);
+  body.rotation.x = Math.PI / 2;
+  gull.add(wl, wr, body);
+  gull.userData = { wl, wr, r: 9 + i * 2.4, h: 5.5 + (i % 3) * 1.3, sp: 0.10 + i * 0.013, ph: i * 1.7 };
+  scene.add(gull); gulls.push(gull);
+}
+
+// ---------- authored models ----------
+function buildTender() {
+  const boat = new THREE.Group();
+  // Hull: plan-view outline extruded, tarred timber with red boot-top.
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(0, 0.52);
+  hullShape.quadraticCurveTo(0.30, 0.30, 0.32, -0.05);
+  hullShape.lineTo(0.28, -0.42);
+  hullShape.quadraticCurveTo(0.14, -0.5, 0, -0.5);
+  hullShape.quadraticCurveTo(-0.14, -0.5, -0.28, -0.42);
+  hullShape.lineTo(-0.32, -0.05);
+  hullShape.quadraticCurveTo(-0.30, 0.30, 0, 0.52);
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape,
+    { depth: 0.3, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.05, bevelSegments: 2 });
+  const hull = new THREE.Mesh(hullGeo, MAT.tar);
+  hull.rotation.x = Math.PI / 2;
+  hull.position.y = 0.34;
+  const boot = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape,
+    { depth: 0.1, bevelEnabled: false }), MAT.hullRed);
+  boot.rotation.x = Math.PI / 2;
+  boot.position.y = 0.16;
+  boot.scale.set(1.04, 1, 1.02);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.05, 0.86), MAT.deck);
+  deck.position.set(0, 0.36, -0.02);
+  // Cream wheelhouse with lit windows and a dark roof.
+  const cabin = new THREE.Group();
+  const cabinBody = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.4), MAT.cream);
+  cabinBody.position.y = 0.17;
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.48), MAT.hullRed);
+  roof.position.y = 0.37;
+  const winF = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.15, 0.02), MAT.glass);
+  winF.position.set(0, 0.22, 0.21);
+  const winL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.14, 0.26), MAT.glass);
+  winL.position.set(-0.23, 0.22, 0);
+  const winR = winL.clone(); winR.position.x = 0.23;
+  cabin.add(cabinBody, roof, winF, winL, winR);
+  cabin.position.set(0, 0.38, 0.08);
+  // Funnel with red band, mast with lantern and pennant.
+  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.34, 12), MAT.tar);
+  funnel.position.set(0, 0.62, -0.22);
+  const funnelBand = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.09, 12), MAT.hullRed);
+  funnelBand.position.set(0, 0.72, -0.22);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.95, 8), MAT.post);
+  mast.position.set(0, 0.85, 0.3);
+  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffc46b, emissive: 0xffa63e, emissiveIntensity: 1.6 }));
+  lantern.position.set(0, 1.3, 0.3);
+  const pennantGeo = new THREE.BufferGeometry();
+  pennantGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+    0, 0, 0, 0.34, -0.045, 0, 0, -0.09, 0,
+  ]), 3));
+  pennantGeo.computeVertexNormals();
+  const pennant = new THREE.Mesh(pennantGeo,
+    new THREE.MeshStandardMaterial({ color: 0xb23a3a, side: THREE.DoubleSide, roughness: 0.8 }));
+  pennant.position.set(0, 1.34, 0.3);
+  // Sealed-system signs: anchor at the bow, winch drum aft (inert at M1).
+  const anchor = new THREE.Group();
+  const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), MAT.iron);
+  const arms = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 12, Math.PI), MAT.iron);
+  arms.position.y = -0.13; arms.rotation.z = Math.PI;
+  anchor.add(shank, arms);
+  anchor.position.set(0.2, 0.42, 0.38);
+  anchor.rotation.x = 0.5;
+  const winch = new THREE.Group();
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.2, 12), MAT.iron);
+  drum.rotation.z = Math.PI / 2;
+  const drumSideL = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 12), MAT.brass);
+  drumSideL.rotation.z = Math.PI / 2; drumSideL.position.x = -0.11;
+  const drumSideR = drumSideL.clone(); drumSideR.position.x = 0.11;
+  winch.add(drum, drumSideL, drumSideR);
+  winch.position.set(0, 0.47, -0.36);
+  // Tire fenders and crates.
+  const fenderGeo = new THREE.TorusGeometry(0.09, 0.035, 8, 14);
+  [-0.34, 0.34].forEach((x) => {
+    [-0.18, 0.16].forEach((z) => {
+      const f = new THREE.Mesh(fenderGeo, MAT.tar);
+      f.position.set(x, 0.24, z); f.rotation.y = Math.PI / 2;
+      boat.add(f);
+    });
+  });
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.2), MAT.deck);
+  crate.position.set(-0.13, 0.46, -0.34); crate.rotation.y = 0.4;
+  const foamRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.52, 28), MAT.foam);
+  foamRing.rotation.x = -Math.PI / 2; foamRing.position.y = 0.02;
+  boat.add(hull, boot, deck, cabin, funnel, funnelBand, mast, lantern,
+    pennant, anchor, winch, crate, foamRing);
+  boat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  foamRing.castShadow = false;
+  boat.userData = { pennant, lantern };
+  return boat;
+}
+
+function buildBuoy(color) {
+  const group = new THREE.Group();
+  const hex = COLOR_HEX[color];
+  const paint = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55 });
+  const striped = new THREE.MeshStandardMaterial({ map: stripeTex(hex), roughness: 0.6 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.36, 0.34, 16), striped);
+  base.position.y = 0.14;
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.045, 8, 20), MAT.iron);
+  collar.rotation.x = Math.PI / 2; collar.position.y = 0.3;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.42, 8), MAT.iron);
+  mast.position.y = 0.5;
+  let topmark;
+  const shape = BUOY_KINDS[color].shape;
+  if (shape === 'cone') topmark = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.38, 14), paint);
+  else if (shape === 'can') topmark = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.3, 14), paint);
+  else topmark = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 12), paint);
+  topmark.position.y = 0.86;
+  const bell = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.14, 10), MAT.brass);
+  bell.position.set(0.16, 0.42, 0);
+  const foamRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.56, 26), MAT.foam);
+  foamRing.rotation.x = -Math.PI / 2; foamRing.position.y = 0.02;
+  group.add(base, collar, mast, topmark, bell, foamRing);
+  group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  foamRing.castShadow = false;
+  group.userData = { topmark };
+  return group;
+}
+
+function buildMooring(color) {
+  const group = new THREE.Group();
+  const hex = COLOR_HEX[color];
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: hex, roughness: 0.4, emissive: hex, emissiveIntensity: 0.25,
+  });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.045, 10, 36), ringMat);
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.05;
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.4, 32),
+    new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.13, depthWrite: false }));
+  disc.rotation.x = -Math.PI / 2; disc.position.y = 0.03;
+  // Ghost of the topmark that belongs here, hovering over the ring.
+  const shape = BUOY_KINDS[color].shape;
+  let ghost;
+  if (shape === 'cone') ghost = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.26, 12), ringMat);
+  else if (shape === 'can') ghost = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.2, 12), ringMat);
+  else ghost = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 10), ringMat);
+  ghost.position.y = 0.62;
+  group.add(ring, disc, ghost);
+  group.userData = { ring, ringMat, ghost };
+  return group;
+}
+
+function buildRock(seedStart) {
+  const group = new THREE.Group();
+  let seed = seedStart;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 4; i++) {
+    const r = 0.22 + rnd() * 0.2;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0),
+      i % 2 ? MAT.rockDark : MAT.rock);
+    rock.position.set((rnd() - 0.5) * 0.45, r * 0.55, (rnd() - 0.5) * 0.45);
+    rock.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    rock.scale.y = 0.75;
+    rock.castShadow = true; rock.receiveShadow = true;
+    group.add(rock);
+  }
+  const foamRing = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.58, 24), MAT.foam);
+  foamRing.rotation.x = -Math.PI / 2; foamRing.position.y = 0.02;
+  group.add(foamRing);
+  return group;
+}
+
+function buildShoal(seedStart) {
+  const group = new THREE.Group();
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(0.52, 20, 12), MAT.sand);
+  mound.scale.y = 0.24; mound.position.y = -0.03;
+  mound.receiveShadow = true; mound.castShadow = true;
+  group.add(mound);
+  let seed = seedStart;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 9; i++) {
+    const reed = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.42 + rnd() * 0.25, 5), MAT.reed);
+    const a = rnd() * Math.PI * 2, rr = 0.12 + rnd() * 0.3;
+    reed.position.set(Math.cos(a) * rr, 0.24, Math.sin(a) * rr);
+    reed.rotation.set((rnd() - 0.5) * 0.35, 0, (rnd() - 0.5) * 0.35);
+    group.add(reed);
+  }
+  const foamRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 26), MAT.foam);
+  foamRing.rotation.x = -Math.PI / 2; foamRing.position.y = 0.015;
+  group.add(foamRing);
+  return group;
+}
+
+
+// Midground estuary dressing inside the camera frame: distant
+// moored boats, a far post row, reed islets (background only).
+{
+  const boatAt = (x, z, rot, hullMat) => {
+    const boat = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.42, 2.6), hullMat);
+    hull.position.y = 0.18;
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.0, 4), hullMat);
+    bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4;
+    bow.scale.y = 1; bow.position.set(0, 0.18, 1.75);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.8), MAT.cream);
+    cabin.position.set(0, 0.62, -0.3);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.2, 6), MAT.post);
+    mast.position.set(0, 1.3, 0.7);
+    boat.add(hull, bow, cabin, mast);
+    boat.position.set(x, 0, z); boat.rotation.y = rot;
+    scene.add(boat);
+  };
+  boatAt(-11.5, -13, 0.7, MAT.headland);
+  boatAt(12.5, -15, -0.5, MAT.hullRed);
+  boatAt(-16, -8.5, 1.2, MAT.tar);
+  boatAt(16.5, -9.5, -1.1, MAT.headland);
+  const farPostGeo = new THREE.CylinderGeometry(0.07, 0.09, 1.1, 7);
+  for (let x = -16; x <= 16; x += 4) {
+    const post = new THREE.Mesh(farPostGeo, MAT.post);
+    post.position.set(x, 0.4, -11.5);
+    scene.add(post);
+  }
+  [[-9, -9.5], [9.5, -8], [-14, -16], [15, -17]].forEach(([x, z], i) => {
+    const islet = buildShoal(1400 + i * 71);
+    islet.scale.setScalar(2.6);
+    islet.position.set(x, 0, z);
+    scene.add(islet);
+  });
+}
+
+// ---------- board ----------
+let level = CHANNELS[0];
+let levelIndex = 0;
+let state = createState(level);
+let boardGroup = null;
+let tenderMesh = null;
+let buoyMeshes = [];
+let mooringMeshes = [];
+let legalMarkers = [];
+let hoverMarker = null;
+const cellToWorld = (x, y) => new THREE.Vector3(x - (level.w - 1) / 2, 0, y - (level.h - 1) / 2);
+
+function buildBoard() {
+  if (boardGroup) {
+    scene.remove(boardGroup);
+    boardGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  }
+  boardGroup = new THREE.Group();
+  // Channel water slab with a charted grid.
+  const gridTex = canvasTexture(1024, Math.round(1024 * level.h / level.w), (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#38666f'); grad.addColorStop(1, '#2a525c');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    const cw = w / level.w, ch = h / level.h;
+    let seed = 99;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {
+      if ((x + y) % 2 === 0) { g.fillStyle = 'rgba(255,240,205,0.045)'; g.fillRect(x * cw, y * ch, cw, ch); }
+    }
+    for (let i = 0; i < 500; i++) {
+      const x = rnd() * w, y = rnd() * h, len = 10 + rnd() * 34;
+      g.strokeStyle = rnd() > 0.85 ? 'rgba(246,205,150,0.22)' : 'rgba(195,224,216,0.14)';
+      g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + len / 2, y - 3, x + len, y); g.stroke();
+    }
+    g.strokeStyle = 'rgba(240,228,196,0.30)';
+    g.lineWidth = 2;
+    for (let x = 0; x <= level.w; x++) { g.beginPath(); g.moveTo(x * cw, 0); g.lineTo(x * cw, h); g.stroke(); }
+    for (let y = 0; y <= level.h; y++) { g.beginPath(); g.moveTo(0, y * ch); g.lineTo(w, y * ch); g.stroke(); }
+  });
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(level.w + 0.24, 0.12, level.h + 0.24),
+    new THREE.MeshStandardMaterial({ map: gridTex, roughness: 0.3, metalness: 0.05 }));
+  slab.position.y = -0.06;
+  slab.receiveShadow = true;
+  boardGroup.add(slab);
+  // Channel posts around the edge, brass-capped.
+  const postGeo = new THREE.CylinderGeometry(0.055, 0.07, 0.62, 8);
+  const capGeo = new THREE.SphereGeometry(0.075, 10, 8);
+  const addPost = (x, y) => {
+    const p = cellToWorld(x, y);
+    const post = new THREE.Mesh(postGeo, MAT.post);
+    post.position.set(p.x, 0.24, p.z); post.castShadow = true;
+    const cap = new THREE.Mesh(capGeo, MAT.brass);
+    cap.position.set(p.x, 0.58, p.z);
+    boardGroup.add(post, cap);
+  };
+  for (let x = 0; x < level.w; x++) { addPost(x, -0.78); addPost(x, level.h - 0.22); }
+  for (let y = 0; y < level.h; y++) { addPost(-0.78, y); addPost(level.w - 0.22, y); }
+  // Walls, moorings, buoys, tender.
+  level.walls.forEach((wall, i) => {
+    const mesh = wall.kind === 'rock' ? buildRock(500 + i * 37) : buildShoal(900 + i * 53);
+    const p = cellToWorld(wall.x, wall.y);
+    mesh.position.copy(p);
+    boardGroup.add(mesh);
+  });
+  mooringMeshes = level.moorings.map((m) => {
+    const mesh = buildMooring(m.color);
+    mesh.position.copy(cellToWorld(m.x, m.y));
+    boardGroup.add(mesh);
+    return mesh;
+  });
+  buoyMeshes = level.buoys.map((b) => {
+    const mesh = buildBuoy(b.color);
+    mesh.position.copy(cellToWorld(b.x, b.y));
+    boardGroup.add(mesh);
+    return mesh;
+  });
+  tenderMesh = buildTender();
+  tenderMesh.position.copy(cellToWorld(level.tender.x, level.tender.y));
+  tenderMesh.rotation.y = Math.PI; // bow north at rest
+  boardGroup.add(tenderMesh);
+  // Legal-sail markers (where she CAN sail, never where she should).
+  legalMarkers = [];
+  for (let i = 0; i < 4; i++) {
+    const marker = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 28),
+      new THREE.MeshBasicMaterial({ color: 0xf6e3ae, transparent: true, opacity: 0.75, depthWrite: false }));
+    marker.rotation.x = -Math.PI / 2; marker.position.y = 0.035;
+    boardGroup.add(marker); legalMarkers.push(marker);
+  }
+  hoverMarker = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.48, 4),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false }));
+  hoverMarker.rotation.x = -Math.PI / 2; hoverMarker.rotation.z = Math.PI / 4;
+  hoverMarker.position.y = 0.04;
+  boardGroup.add(hoverMarker);
+  scene.add(boardGroup);
+  frameCamera();
+  syncMeshes(true);
+  updateLegalMarkers();
+}
+
+let camBase = new THREE.Vector3(0, 9, 9);
+let camTarget = new THREE.Vector3(0, 0, 0);
+function frameCamera() {
+  const aspect = innerWidth / innerHeight;
+  const span = Math.max(level.w, level.h * 1.35);
+  const dist = aspect < 1 ? span * 2.6 : span * 1.44;
+  camBase.set(0, dist * 0.62, dist * 0.94);
+  camTarget.set(0, 0, aspect < 1 ? 0.7 : -0.55);
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+
+// ---------- animation state ----------
+let anim = null; // {t, dur, tenderFrom, tenderTo, buoyFrom[], buoyTo[], heading}
+let heading = Math.PI;
+let targetHeading = Math.PI;
+let shakeTrauma = 0;
+const particles = [];
+const particleGeo = new THREE.SphereGeometry(0.045, 6, 5);
+function splash(pos, count, color = 0xf6efdc, spread = 0.5, up = 1.4) {
+  if (settings.flash && count > 6) count = 6;
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(particleGeo, new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.9, depthWrite: false,
+    }));
+    m.position.copy(pos);
+    m.userData = {
+      vx: (Math.random() - 0.5) * spread, vy: Math.random() * up + 0.5,
+      vz: (Math.random() - 0.5) * spread, life: 0,
+    };
+    scene.add(m); particles.push(m);
+  }
+}
+function floater(text, worldPos, color = '#fdf6df') {
+  const v = worldPos.clone().project(camera);
+  const el = document.createElement('div');
+  el.className = 'floater';
+  el.textContent = text;
+  el.style.left = ((v.x * 0.5 + 0.5) * 100) + '%';
+  el.style.top = ((-v.y * 0.5 + 0.5) * 100) + '%';
+  el.style.color = color;
+  $('floaters').appendChild(el);
+  setTimeout(() => el.remove(), 1550);
+}
+
+function syncMeshes(instant = false) {
+  if (!tenderMesh) return;
+  const tp = cellToWorld(state.tender.x, state.tender.y);
+  if (instant) {
+    tenderMesh.position.set(tp.x, 0, tp.z);
+    buoyMeshes.forEach((m, i) => {
+      const p = cellToWorld(state.buoys[i].x, state.buoys[i].y);
+      m.position.set(p.x, 0, p.z);
+    });
+  }
+}
+function updateLegalMarkers() {
+  const legal = screen === 'play' && state.status === 'sailing' && !anim
+    ? legalMoves(level, state).filter((m) => m !== 'hold') : [];
+  legalMarkers.forEach((marker, i) => {
+    if (i < legal.length) {
+      const d = DIRS[legal[i]];
+      const p = cellToWorld(state.tender.x + d.dx, state.tender.y + d.dy);
+      marker.position.set(p.x, 0.035, p.z);
+      marker.visible = true;
+    } else marker.visible = false;
+  });
+}
+
+// ---------- game flow ----------
+let screen = 'menu'; // menu | play | pause | end
+let restartArmed = false;
+let endTimer = null;
+
+function readout(text, denial = false) {
+  const el = $('readout');
+  el.textContent = text;
+  el.classList.toggle('denial', denial);
+}
+function banner(text) {
+  const el = $('banner');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  clearTimeout(banner._t);
+  banner._t = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+function updateHud() {
+  const flags = mooredFlags(level, state);
+  const left = level.budget - state.moves;
+  $('channel-name').textContent = level.name;
+  $('channel-sub').textContent = level.sub + ' · Channel ' + level.roman;
+  $('move-count').textContent = left;
+  $('move-count').classList.toggle('low', left <= 3 && state.status === 'sailing');
+  $('move-sub').textContent = 'moves left · par ' + level.par;
+  $('move-fill').style.width = Math.max(0, (left / level.budget) * 100) + '%';
+  $('moor-pips').innerHTML = level.buoys.map((b, i) =>
+    `<span class="pip ${b.color}${flags[i] ? ' on' : ''}"></span>`).join('');
+  $('moor-note').textContent = 'moored ' + flags.filter(Boolean).length + ' / ' + flags.length;
+  $('sailed-note').textContent = 'sailed ' + state.moves;
+  $('hint').textContent = level.hint;
+  $('rule-chips').innerHTML =
+    '<span class="rule-chip">? ebb tide · wakes VII</span>' +
+    '<span class="rule-chip">? the anchor · wakes VIII</span>' +
+    '<span class="rule-chip">? the winch · wakes IX</span>';
+  updateLegalMarkers();
+}
+
+function startChannel(index, announce = true) {
+  levelIndex = index;
+  level = CHANNELS[index];
+  state = createState(level);
+  anim = null;
+  heading = targetHeading = Math.PI;
+  restartArmed = false;
+  clearTimeout(endTimer);
+  buildBoard();
+  screen = 'play';
+  $('menu').classList.add('hidden');
+  $('endcard').classList.add('hidden');
+  $('pause-card').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  progress.last = index + 1;
+  saveProgress();
+  updateHud();
+  if (announce) {
+    readout('Channel ' + level.roman + ' — ' + level.name +
+      '. Moor every buoy on its ring within ' + level.budget + ' moves.');
+    banner('Channel ' + level.roman + ' · ' + level.name);
+  }
+}
+function showMenu() {
+  screen = 'menu';
+  clearTimeout(endTimer);
+  $('hud').classList.add('hidden');
+  $('endcard').classList.add('hidden');
+  $('pause-card').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  buildChannelList();
+  updateLegalMarkers();
+}
+function buildChannelList() {
+  const list = $('channel-list');
+  list.innerHTML = '';
+  CHANNELS.forEach((c, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'channel-entry';
+    const best = progress.best[i + 1];
+    btn.innerHTML = `<span class="roman">Channel ${c.roman}</span>` +
+      `<span class="cname">${c.name}</span>` +
+      `<span class="cmeta">${c.buoys.length} buoys · par ${c.par} · ${c.budget} moves</span>` +
+      (best ? `<span class="best-seal">${best}</span>` : '');
+    btn.addEventListener('click', () => { ensureAudio(); sfx.tick(); startChannel(i); });
+    list.appendChild(btn);
+  });
+  SEALED.forEach(([roman, name, meta]) => {
+    const btn = document.createElement('button');
+    btn.className = 'channel-entry sealed';
+    btn.disabled = true;
+    btn.innerHTML = `<span class="roman">Channel ${roman}</span>` +
+      `<span class="cname">${name}</span><span class="cmeta">${meta}</span>`;
+    list.appendChild(btn);
+  });
+  const last = Math.min(progress.last || 1, CHANNELS.length);
+  $('play-label').textContent = 'Sail Channel ' + CHANNELS[last - 1].roman +
+    ' · ' + CHANNELS[last - 1].name;
+}
+
+function describeEvents(events, move) {
+  const parts = [];
+  for (const e of events) {
+    if (e.type === 'sail') parts.push('The tender sails ' + DIRS[e.dir].name + ', wake curling astern.');
+    if (e.type === 'push') {
+      const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
+      parts.push(`She shoulders the ${kind} ${DIRS[e.dir].name}; its bell clangs.`);
+    }
+    if (e.type === 'hold') parts.push('She holds station, engine ticking over.');
+    if (e.type === 'moored') {
+      const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
+      parts.push(`The ${kind} settles on its ring — moored.`);
+    }
+    if (e.type === 'unmoored') {
+      const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
+      parts.push(`The ${kind} slips off its ring.`);
+    }
+  }
+  return parts.join(' ');
+}
+
+function doMove(move) {
+  if (screen !== 'play' || anim) return false;
+  ensureAudio();
+  const before = state;
+  const result = applyMove(level, state, move);
+  if (!result.ok) {
+    readout('No — ' + result.denial + '.', true);
+    sfx.denial();
+    shakeTrauma = Math.min(1, shakeTrauma + 0.18);
+    return false;
+  }
+  state = result.state;
+  restartArmed = false;
+  if (move !== 'hold') {
+    targetHeading = Math.atan2(DIRS[move].dx, DIRS[move].dy);
+  }
+  anim = {
+    t: 0, dur: 0.3,
+    tenderFrom: cellToWorld(before.tender.x, before.tender.y),
+    tenderTo: cellToWorld(state.tender.x, state.tender.y),
+    buoyFrom: before.buoys.map((b) => cellToWorld(b.x, b.y)),
+    buoyTo: state.buoys.map((b) => cellToWorld(b.x, b.y)),
+  };
+  const pushed = result.events.some((e) => e.type === 'push');
+  if (move === 'hold') sfx.hold();
+  else if (pushed) sfx.push();
+  else sfx.sail();
+  for (const e of result.events) {
+    if (e.type === 'moored') {
+      sfx.moored();
+      const p = cellToWorld(state.buoys[e.buoy].x, state.buoys[e.buoy].y);
+      splash(new THREE.Vector3(p.x, 0.25, p.z), 16, 0xf6d9a3);
+      floater('moored', new THREE.Vector3(p.x, 1.3, p.z));
+    }
+    if (e.type === 'unmoored') sfx.unmoored();
+    if (e.type === 'push') {
+      const p = cellToWorld(e.to.x, e.to.y);
+      splash(new THREE.Vector3(p.x, 0.15, p.z), 8);
+    }
+  }
+  readout(describeEvents(result.events, move));
+  updateHud();
+  updateLegalMarkers();
+  if (state.status === 'moored') {
+    sfx.win();
+    banner('Every mark on its ring');
+    const prev = progress.best[levelIndex + 1];
+    const order = { S: 3, A: 2, B: 1 };
+    if (!prev || order[state.rank] > order[prev]) progress.best[levelIndex + 1] = state.rank;
+    saveProgress();
+    endTimer = setTimeout(showEnd, 1100);
+  } else if (state.status === 'spent') {
+    sfx.spent();
+    banner('The moves are spent');
+    endTimer = setTimeout(showEnd, 1100);
+  }
+  return true;
+}
+function showEnd() {
+  screen = 'end';
+  const won = state.status === 'moored';
+  $('end-kicker').textContent = 'Channel ' + level.roman + ' · entered in the harbour log';
+  $('end-title').textContent = won ? 'Every mark on its ring' : 'The channel keeps its buoys';
+  $('rank-seal').style.display = won ? 'flex' : 'none';
+  if (won) $('rank-letter').textContent = state.rank;
+  const flags = mooredFlags(level, state);
+  $('end-body').textContent = won
+    ? `Moorings made in ${state.moves} moves against a par of ${level.par} — rank ${state.rank}. ` +
+      (state.rank === 'S' ? 'The harbourmaster could not have charted it cleaner.'
+        : state.rank === 'A' ? 'A tidy piece of seamanship.'
+        : 'Inside the budget, with the dawn to spare.')
+    : `The budget of ${level.budget} moves is spent with ${flags.filter(Boolean).length} of ` +
+      `${flags.length} buoys moored. Sail her anew — mind which side you push from.`;
+  $('end-next').style.display = won && levelIndex < CHANNELS.length - 1 ? '' : 'none';
+  $('endcard').classList.remove('hidden');
+  updateLegalMarkers();
+}
+function restart() {
+  if (!restartArmed) {
+    restartArmed = true;
+    readout('Sail the channel anew? Press Shift+R again to confirm.');
+    sfx.tick();
+    return;
+  }
+  startChannel(levelIndex);
+}
+function togglePause(force) {
+  if (screen === 'play' && force !== false) {
+    screen = 'pause';
+    $('pause-card').classList.remove('hidden');
+  } else if (screen === 'pause' && force !== true) {
+    screen = 'play';
+    $('pause-card').classList.add('hidden');
+  }
+  updateLegalMarkers();
+}
+function toggleMute() {
+  settings.muted = !settings.muted;
+  saveSettings();
+  if (audio) audio.master.gain.value = settings.muted ? 0 : settings.volume / 100 * 0.9;
+  readout(settings.muted ? 'Sound off. The gulls keep their counsel.' : 'Sound on.');
+}
+
+// ---------- input ----------
+const KEY_DIRS = {
+  ArrowUp: 'N', KeyW: 'N', ArrowRight: 'E', KeyD: 'E',
+  ArrowDown: 'S', KeyS: 'S', ArrowLeft: 'W', KeyA: 'W',
+};
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM') { ensureAudio(); toggleMute(); return; }
+  if (screen === 'menu') {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault(); ensureAudio();
+      startChannel(Math.min(progress.last || 1, CHANNELS.length) - 1);
+    }
+    return;
+  }
+  if (e.code === 'Escape') {
+    if (screen === 'pause') togglePause(false);
+    else showMenu();
+    return;
+  }
+  if (e.code === 'KeyP') { togglePause(); return; }
+  if (screen === 'end') {
+    if (e.code === 'Enter' && state.status === 'moored' && levelIndex < CHANNELS.length - 1) {
+      startChannel(levelIndex + 1);
+    } else if (e.code === 'KeyR' && e.shiftKey) restart();
+    return;
+  }
+  if (screen !== 'play') return;
+  if (e.code === 'KeyR' && e.shiftKey) { restart(); return; }
+  if (e.code === 'Space') { e.preventDefault(); doMove('hold'); return; }
+  const dir = KEY_DIRS[e.code];
+  if (dir) { e.preventDefault(); doMove(dir); }
+});
+
+const raycaster = new THREE.Raycaster();
+const boardPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function pointerCell(e) {
+  const ndc = new THREE.Vector2(
+    (e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(boardPlane, hit)) return null;
+  const x = Math.round(hit.x + (level.w - 1) / 2);
+  const y = Math.round(hit.z + (level.h - 1) / 2);
+  if (x < 0 || y < 0 || x >= level.w || y >= level.h) return null;
+  return { x, y };
+}
+canvas.addEventListener('pointermove', (e) => {
+  if (screen !== 'play') { hoverMarker.material.opacity = 0; return; }
+  const cell = pointerCell(e);
+  if (!cell) { hoverMarker.material.opacity = 0; return; }
+  const p = cellToWorld(cell.x, cell.y);
+  hoverMarker.position.set(p.x, 0.04, p.z);
+  const adjacent = Math.abs(cell.x - state.tender.x) + Math.abs(cell.y - state.tender.y) <= 1;
+  hoverMarker.material.opacity = adjacent ? 0.85 : 0.3;
+});
+canvas.addEventListener('pointerdown', (e) => {
+  if (screen !== 'play') return;
+  const cell = pointerCell(e);
+  if (!cell) return;
+  const dx = cell.x - state.tender.x, dy = cell.y - state.tender.y;
+  if (dx === 0 && dy === 0) { doMove('hold'); return; }
+  if (Math.abs(dx) + Math.abs(dy) !== 1) {
+    readout('She sails one cell at a time — pick a neighbouring cell.', true);
+    return;
+  }
+  doMove(dx === 1 ? 'E' : dx === -1 ? 'W' : dy === 1 ? 'S' : 'N');
+});
+
+// Buttons + settings.
+$('play-btn').addEventListener('click', () => {
+  ensureAudio(); sfx.tick();
+  startChannel(Math.min(progress.last || 1, CHANNELS.length) - 1);
+});
+$('hold-btn').addEventListener('click', () => doMove('hold'));
+$('restart-btn').addEventListener('click', () => { ensureAudio(); restart(); });
+$('pause-btn').addEventListener('click', () => togglePause(true));
+$('resume-btn').addEventListener('click', () => togglePause(false));
+$('pause-menu-btn').addEventListener('click', showMenu);
+$('menu-btn').addEventListener('click', showMenu);
+$('mute-btn').addEventListener('click', () => { ensureAudio(); toggleMute(); });
+$('end-next').addEventListener('click', () => startChannel(levelIndex + 1));
+$('end-replay').addEventListener('click', () => startChannel(levelIndex));
+$('end-menu').addEventListener('click', showMenu);
+document.querySelectorAll('.chart-btn, .channel-entry').forEach((btn) => {
+  btn.addEventListener('mouseenter', () => { if (audio) sfx.tick(); });
+});
+$('set-shake').value = settings.shake;
+$('set-flash').checked = settings.flash;
+$('set-volume').value = settings.volume;
+$('set-shake').addEventListener('input', (e) => { settings.shake = +e.target.value; saveSettings(); });
+$('set-flash').addEventListener('change', (e) => { settings.flash = e.target.checked; saveSettings(); });
+$('set-volume').addEventListener('input', (e) => {
+  settings.volume = +e.target.value; saveSettings();
+  ensureAudio();
+  if (audio && !settings.muted) audio.master.gain.value = settings.volume / 100 * 0.9;
+});
+addEventListener('resize', frameCamera);
+document.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
+document.addEventListener('webglcontextrestored', () => { buildBoard(); });
+
+// ---------- main loop ----------
+let lastT = performance.now();
+let elapsed = 0;
+let gullTimer = 6;
+let menuShift = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  elapsed += dt;
+  const t = elapsed;
+  // Water shimmer + mist drift.
+  waterTex.offset.set((t * 0.004) % 1, (t * 0.0025) % 1);
+  mists.forEach((mist, i) => {
+    mist.position.x += Math.sin(t * 0.05 + i) * dt * 0.35;
+  });
+  gulls.forEach((gull) => {
+    const u = gull.userData;
+    const a = t * u.sp + u.ph;
+    gull.position.set(Math.cos(a) * u.r, u.h + Math.sin(t * 0.7 + u.ph) * 0.35,
+      Math.sin(a) * u.r - 3);
+    gull.rotation.y = -a;
+    const flap = Math.sin(t * 6 + u.ph * 3) * 0.55;
+    u.wl.rotation.z = flap; u.wr.rotation.z = -flap;
+  });
+  gullTimer -= dt;
+  if (gullTimer < 0) { gullTimer = 9 + Math.random() * 8; if (audio && !settings.muted) sfx.gull(); }
+  // Move animation with ease-out and a gentle bow lift.
+  if (anim) {
+    anim.t += dt / anim.dur;
+    const k = Math.min(1, anim.t);
+    const ease = 1 - Math.pow(1 - k, 3);
+    const tp = anim.tenderFrom.clone().lerp(anim.tenderTo, ease);
+    tenderMesh.position.set(tp.x, Math.sin(k * Math.PI) * 0.05, tp.z);
+    buoyMeshes.forEach((m, i) => {
+      const p = anim.buoyFrom[i].clone().lerp(anim.buoyTo[i], ease);
+      m.position.set(p.x, Math.sin(k * Math.PI) * 0.06, p.z);
+    });
+    if (k >= 1) { anim = null; syncMeshes(true); updateLegalMarkers(); }
+  }
+  // Bobbing at rest.
+  if (tenderMesh && !anim) {
+    tenderMesh.position.y = Math.sin(t * 1.4) * 0.025;
+    tenderMesh.rotation.z = Math.sin(t * 1.1) * 0.02;
+    tenderMesh.rotation.x = Math.sin(t * 0.9 + 1) * 0.015;
+  }
+  buoyMeshes.forEach((m, i) => {
+    if (!anim) m.position.y = Math.sin(t * 1.6 + i * 2.1) * 0.035;
+    m.rotation.z = Math.sin(t * 1.3 + i * 1.7) * 0.05;
+    m.rotation.x = Math.cos(t * 1.1 + i) * 0.04;
+  });
+  // Heading turn (shortest arc).
+  let dh = targetHeading - heading;
+  while (dh > Math.PI) dh -= Math.PI * 2;
+  while (dh < -Math.PI) dh += Math.PI * 2;
+  heading += dh * Math.min(1, dt * 9);
+  if (tenderMesh) tenderMesh.rotation.y = heading;
+  if (tenderMesh) tenderMesh.userData.pennant.rotation.y = Math.sin(t * 3.2) * 0.35;
+  // Mooring rings breathe; moored rings burn brighter.
+  const flags = mooredFlags(level, state);
+  mooringMeshes.forEach((m, i) => {
+    const pulse = settings.flash ? 0.3 : 0.3 + Math.sin(t * 2.4 + i) * 0.14;
+    m.userData.ringMat.emissiveIntensity = flags[i] ? 0.85 : pulse;
+    m.userData.ghost.position.y = 0.62 + Math.sin(t * 1.8 + i * 2) * 0.05;
+    m.userData.ghost.rotation.y = t * 0.7 + i;
+    m.userData.ghost.visible = !flags[i];
+  });
+  legalMarkers.forEach((marker, i) => {
+    if (marker.visible) {
+      const s = settings.flash ? 1 : 1 + Math.sin(t * 3.4 + i) * 0.1;
+      marker.scale.set(s, s, 1);
+    }
+  });
+  // Particles.
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.userData.life += dt;
+    p.userData.vy -= 3.4 * dt;
+    p.position.x += p.userData.vx * dt;
+    p.position.y += p.userData.vy * dt;
+    p.position.z += p.userData.vz * dt;
+    p.material.opacity = Math.max(0, 0.9 - p.userData.life * 1.1);
+    if (p.userData.life > 0.85 || p.position.y < 0) {
+      scene.remove(p); p.material.dispose(); particles.splice(i, 1);
+    }
+  }
+  // Camera: gentle sway in menu, settled in play, trauma shake.
+  shakeTrauma = Math.max(0, shakeTrauma - dt * 1.6);
+  const sway = (settings.shake / 100) * (screen === 'menu' ? 1 : 0.25);
+  const shakeAmp = shakeTrauma * shakeTrauma * 0.35 * (settings.shake / 100);
+  camera.position.set(
+    camBase.x + Math.sin(t * 0.16) * 0.85 * sway + (Math.random() - 0.5) * shakeAmp,
+    camBase.y + Math.sin(t * 0.11 + 2) * 0.3 * sway + (Math.random() - 0.5) * shakeAmp,
+    camBase.z + Math.cos(t * 0.13) * 0.5 * sway);
+  menuShift += ((screen === 'menu' && innerWidth > innerHeight ? 1.9 : 0) - menuShift) * Math.min(1, dt * 3);
+  camera.lookAt(camTarget.x + menuShift, camTarget.y, camTarget.z);
+  renderer.render(scene, camera);
+}
+
+// ---------- boot ----------
+buildBoard();
+buildChannelList();
+const levelParam = parseInt(params.get('level') || '', 10);
+if (levelParam >= 1 && levelParam <= CHANNELS.length) {
+  startChannel(levelParam - 1, false);
+  readout('Channel ' + level.roman + ' — ' + level.name + '.');
+} else if (UNLOCK_ALL) {
+  startChannel(0, false);
+}
+requestAnimationFrame(animate);
+
+// Test hook (not in player-facing UI).
+window.__tender = {
+  version: VERSION,
+  channels: CHANNELS.map((c) => ({ roman: c.roman, name: c.name, par: c.par, budget: c.budget })),
+  state: () => ({
+    screen, levelIndex, roman: level.roman,
+    tender: { ...state.tender },
+    buoys: state.buoys.map((b) => ({ ...b })),
+    moored: mooredFlags(level, state),
+    moves: state.moves, status: state.status, rank: state.rank,
+    animating: !!anim,
+  }),
+  start: (n) => startChannel(n - 1),
+  move: (dir) => doMove(dir),
+  menu: () => showMenu(),
+};

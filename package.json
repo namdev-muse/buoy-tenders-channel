@@ -1,0 +1,19 @@
+{
+  "name": "buoy-tenders-channel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Buoy Tender's Channel — a 3D dawn-estuary channel-marking puzzle. Sail the tender, push every buoy onto its mooring ring, and mind the rock you cannot haul back from.",
+  "license": "MIT",
+  "scripts": {
+    "serve": "python3 -m http.server 8998",
+    "smoke": "node tests/smoke.js",
+    "bot": "node tests/bot.js",
+    "tail-check": "node tests/tail-check.js",
+    "render-check": "node tests/render-check.js",
+    "test": "node tests/smoke.js && node tests/bot.js && node tests/tail-check.js"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}
