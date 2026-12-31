@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.4.0 — bot certification.
+// The Buoy Tender's Channel v0.5.0 — bot certification.
 // Solver moors at par rank S on I-XII; the greedy nearest-buoy
 // push strategy FAILS every channel; random legal sailing wins at
 // most 5% (2000 seeded trials); holding station forever never
