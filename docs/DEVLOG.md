@@ -1,5 +1,25 @@
 # Devlog — The Buoy Tender's Channel
 
+## v0.3.0 — M3, the full chart surveyed (2027-01-01)
+
+Channels VII–XII searched and solver-certified, systems still
+sealed: VII Ebbwater (9×7, 2 buoys, par 19, westward rest
+beat), VIII Anchor Watch (9×6, par 28), IX The Winch (9×7,
+par 22, westward), X Cross-Tide (10×6, par 27, westward),
+XI The Narrow Gut (8×7, par 24), XII The Tender's Channel
+(9×6, par 29 climax). Sawtooth pars across the chart:
+10/16/24/17/26/21/19/28/22/27/24/29. Bot certification on all
+twelve: solver moors at par rank S, greedy nearest-buoy push
+fails every channel, random sailing wins 0/2000 seeded trials
+each, holding station never wins.
+
+VII–IX are named for the system that will wake there at M4;
+their hints and the HUD "?" chips say plainly that the ebb
+tide, anchor and winch are still sealed, so no channel
+promises a rule it does not yet run. Baseline visual
+scorecard logged in the sprint milestone log; weakest
+categories queued for the M5 PEAK pass.
+
 ## v0.2.0 — M2, six channels and the depth signs (2027-01-01)
 
 Channels IV–VI searched and solver-certified with sawtooth
