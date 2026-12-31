@@ -1,5 +1,23 @@
 # Devlog — The Buoy Tender's Channel
 
+## v0.2.0 — M2, six channels and the depth signs (2027-01-01)
+
+Channels IV–VI searched and solver-certified with sawtooth
+pars after III's 24: IV The Shoal Gate (9×6, par 17, a rest
+beat), V Gullwater Bend (10×7, par 26, the spike), VI The
+Harbour Mouth (8×7, par 21). Bot certification on all six:
+solver moors at par rank S, greedy nearest-buoy push fails
+every channel, random sailing wins 0/2000 seeded trials each,
+holding station never wins.
+
+Each new channel carries one inert depth sign where the system
+will stand, named on its chart entry and HUD chip: pale
+ebb-stream chevron ribbons drifting east on the water (IV,
+the tide wakes VII), the bow anchor shipped large with its
+chain (V, wakes VIII), and the winch drum aft with rope wraps,
+crank and spare coil (VI, wakes IX). The systems themselves
+stay sealed until M4; the signs teach where to look.
+
 ## v0.1.0 — M1 core (2026-12-31)
 
 Game #79 of the rolling sprint, chained from The Falconer's
