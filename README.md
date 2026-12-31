@@ -20,6 +20,14 @@ cannot be hauled back.
 - **Space** holds station (spends a move). **Shift+R** twice
   sails the channel anew. **P** rests at anchor, **M** toggles
   sound, **Esc** returns to the harbour chart.
+- From channel VII the estuary wakes up. The **ebb tide**
+  (VII) drifts every unanchored buoy one cell down-tide every
+  fourth move — the HUD chip counts down to the next ebb. The
+  **anchor** (VIII): **Q** beside a buoy drops or picks up an
+  anchor (two ride with her); anchored buoys ignore the ebb.
+  The **winch** (IX): **E** beside a buoy hauls it into the
+  tender's water as she backwaters (three hauls per flight).
+  X–XII combine all three.
 - Buoys are told apart by colour *and* topmark: the crimson
   cone, the emerald can, the amber sphere. Each ring carries a
   ghost of the topmark that belongs on it.
@@ -31,7 +39,7 @@ cannot be hauled back.
 
 ![Channel I, First Moorings](docs/screenshots/channel1.png)
 
-## Channels (v0.3.0)
+## Channels (v0.4.0)
 
 | Channel | Name | Buoys | Par | Moves |
 |---|---|---|---|---|
@@ -41,32 +49,31 @@ cannot be hauled back.
 | IV | The Shoal Gate | 2 | 17 | 21 |
 | V | Gullwater Bend | 3 | 26 | 30 |
 | VI | The Harbour Mouth | 3 | 21 | 25 |
-| VII | Ebbwater | 2 | 19 | 23 |
-| VIII | Anchor Watch | 3 | 28 | 32 |
-| IX | The Winch | 3 | 22 | 26 |
-| X | Cross-Tide | 3 | 27 | 31 |
-| XI | The Narrow Gut | 3 | 24 | 28 |
-| XII | The Tender's Channel | 3 | 29 | 33 |
+| VII | Ebbwater | 2 | 17 | 21 |
+| VIII | Anchor Watch | 3 | 27 | 31 |
+| IX | The Winch | 3 | 20 | 24 |
+| X | Cross-Tide | 3 | 24 | 28 |
+| XI | The Narrow Gut | 3 | 22 | 26 |
+| XII | The Tender's Channel | 3 | 31 | 35 |
 
 Pars sawtooth — rest beats at IV, VII, IX and XI, spikes at
 V, VIII, X and the XII climax. Channels IV–VI each carry one
 inert depth sign where it will stand, labelled in the chart:
 ebb-stream ribbons drifting on the water (IV), the bow anchor
 with its chain (V), and the winch drum with crank and rope
-coil aft (VI). They are signs only, for now.
-
-All twelve channels are surveyed and open. VII–IX are named
-for the system that will wake there, but the three systems
-still wait sealed as "?" chips: the **ebb tide** (every 4th
-move unanchored buoys drift down-tide), the **anchor** (pin a
-buoy against the ebb), and the **winch** (haul a buoy back
-toward the tender).
+coil aft (VI). From VII the signs become rules: the ebb runs
+north in VII, east in VIII, west in IX and X, south in XI and
+east again in XII, and every drift, blocked drift, anchor and
+haul is named in the readout.
 
 Every channel is solver-certified: an exact A* solver moors at
 par rank S, a greedy nearest-buoy push strategy fails every
 channel (it shoulders a buoy into the rock's
 shadow and stalls), and random legal sailing wins 0.00% of 2000
-seeded trials on each of the twelve channels.
+seeded trials on each of the twelve channels. On VII–XII the
+solver line uses the woken systems, and ablation proves each
+one load-bearing: switching the ebb, anchor or winch off makes
+its channel dearer or unsolvable (tests/bot.js).
 
 ## Tech
 
@@ -76,7 +83,7 @@ seeded trials on each of the twelve channels.
   playable portrait layout.
 - `physics.js` is the pure deterministic sim (no DOM, no
   randomness): pushing, named denials, moorings, ranks, the
-  exact solver, and the sealed tide/anchor/winch helpers.
+  exact solver, and the binding tide/anchor/winch rules.
 - WebAudio-synthesized harbour sounds: water lap, engine chug,
   buoy bell, mooring clunk. Settings (camera sway, reduce
   flashing, volume) persist in `localStorage`.

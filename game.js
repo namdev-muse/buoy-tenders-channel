@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.3.0 — 3D dawn-estuary channel-marking
+// The Buoy Tender's Channel v0.4.0 — 3D dawn-estuary channel-marking
 // puzzle. Sail the tender one cell; sailing into a buoy pushes it.
 // Moor every buoy on its colour-matched ring inside the move budget.
 // Three.js 0.160.0 via unpkg import map; sim in physics.js.
@@ -6,16 +6,16 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   VERSION, CHANNELS, DIRS, createState, applyMove, legalMoves,
-  mooredFlags, BUOY_KINDS,
-} from './physics.js?v=0.3.0';
+  mooredFlags, BUOY_KINDS, TIDE_EVERY, ANCHORS_PER_FLIGHT,
+} from './physics.js?v=0.4.0';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const UNLOCK_ALL = params.get('unlock') === '1';
 
-// All twelve channels surveyed and open at M3. The depth
-// systems themselves stay sealed until M4 — VII-IX are named
-// for the system that will wake there, and their hints say so.
+// All twelve channels open. Depth systems unsealed at M4: ebb
+// tide VII, anchor VIII, winch IX, combined X-XII (per-channel
+// flags in physics.js). Q anchors, E winches (A/W are WASD).
 const SEALED = [];
 const COLOR_HEX = { crimson: 0xb23a3a, emerald: 0x2e7d5b, amber: 0xd99a2b };
 
@@ -564,7 +564,9 @@ let state = createState(level);
 let boardGroup = null;
 let tenderMesh = null;
 let buoyMeshes = [];
+let anchorMarkers = [];
 let mooringMeshes = [];
+
 let legalMarkers = [];
 let ebbChevrons = [];
 let hoverMarker = null;
@@ -619,11 +621,14 @@ function buildBoard() {
   // Inert depth sign (IV): ebb-stream ribbons — pale chevrons
   // drifting east on the water where the tide will run in VII.
   ebbChevrons = [];
-  if (level.sign && level.sign.kind === 'ebb') {
+  const ebbDir = level.systems && level.systems.tide ? level.tideDir
+    : (level.sign && level.sign.kind === 'ebb' ? 'E' : null);
+  if (ebbDir) {
     const chevMat = new THREE.MeshBasicMaterial({
       color: 0xf2e3ba, transparent: true, opacity: 0.5, depthWrite: false,
     });
     const armGeo = new THREE.BoxGeometry(0.34, 0.012, 0.07);
+    const ebbAngle = Math.atan2(DIRS[ebbDir].dx, DIRS[ebbDir].dy);
     for (const rowY of [1, 3]) {
       for (let i = 0; i < level.w; i++) {
         const chev = new THREE.Group();
@@ -634,7 +639,9 @@ function buildBoard() {
         chev.add(a1, a2);
         const p = cellToWorld(i, rowY);
         chev.position.set(p.x, 0.028, p.z);
-        chev.userData = { baseX: p.x, row: rowY };
+        chev.rotation.y = ebbAngle - Math.PI / 2;
+        chev.userData = { baseX: p.x, baseZ: p.z, row: rowY,
+          dx: DIRS[ebbDir].dx, dz: DIRS[ebbDir].dy };
         boardGroup.add(chev);
         ebbChevrons.push(chev);
       }
@@ -658,6 +665,22 @@ function buildBoard() {
     mesh.position.copy(cellToWorld(b.x, b.y));
     boardGroup.add(mesh);
     return mesh;
+  });
+  // Anchor markers: a brass anchor glyph riding beside its buoy,
+  // shown only while that buoy is anchored (ownership by proximity
+  // + the readout names the buoy).
+  anchorMarkers = level.buoys.map(() => {
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.028, 8, 16), MAT.brass);
+    ring.position.y = 0.34;
+    const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.34, 8), MAT.brass);
+    shank.position.y = 0.12;
+    const arms = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.032, 8, 16, Math.PI), MAT.brass);
+    arms.rotation.z = Math.PI; arms.position.y = 0.02;
+    g.add(ring, shank, arms);
+    g.visible = false;
+    boardGroup.add(g);
+    return g;
   });
   tenderMesh = buildTender(level.sign ? level.sign.kind : null);
   tenderMesh.position.copy(cellToWorld(level.tender.x, level.tender.y));
@@ -741,7 +764,7 @@ function syncMeshes(instant = false) {
 }
 function updateLegalMarkers() {
   const legal = screen === 'play' && state.status === 'sailing' && !anim
-    ? legalMoves(level, state).filter((m) => m !== 'hold') : [];
+    ? legalMoves(level, state).filter((m) => DIRS[m]) : [];
   legalMarkers.forEach((marker, i) => {
     if (i < legal.length) {
       const d = DIRS[legal[i]];
@@ -784,11 +807,22 @@ function updateHud() {
   $('moor-note').textContent = 'moored ' + flags.filter(Boolean).length + ' / ' + flags.length;
   $('sailed-note').textContent = 'sailed ' + state.moves;
   $('hint').textContent = level.hint;
+  const sys = level.systems || {};
+  const nextEbb = TIDE_EVERY - (state.moves % TIDE_EVERY);
+  const anchorsDown = (state.anchored || []).filter(Boolean).length;
   $('rule-chips').innerHTML =
     (level.sign ? `<span class="rule-chip sign">sign: ${level.sign.label}</span>` : '') +
-    '<span class="rule-chip">? ebb tide · sealed</span>' +
-    '<span class="rule-chip">? the anchor · sealed</span>' +
-    '<span class="rule-chip">? the winch · sealed</span>';
+    (sys.tide
+      ? `<span class="rule-chip live">ebb runs ${DIRS[level.tideDir].name} · next ebb in ${nextEbb}</span>`
+      : '<span class="rule-chip">? ebb tide · sealed</span>') +
+    (sys.anchor
+      ? `<span class="rule-chip live">anchors down ${anchorsDown}/${ANCHORS_PER_FLIGHT} · Q beside a buoy</span>`
+      : '<span class="rule-chip">? the anchor · sealed</span>') +
+    (sys.winch
+      ? `<span class="rule-chip live">hauls left ${state.haulsLeft} · E beside a buoy</span>`
+      : '<span class="rule-chip">? the winch · sealed</span>');
+  $('anchor-btn').classList.toggle('sealed-btn', !sys.anchor);
+  $('winch-btn').classList.toggle('sealed-btn', !sys.winch);
   updateLegalMarkers();
 }
 
@@ -835,7 +869,10 @@ function buildChannelList() {
     btn.innerHTML = `<span class="roman">Channel ${c.roman}</span>` +
       `<span class="cname">${c.name}</span>` +
       `<span class="cmeta">${c.buoys.length} buoys · par ${c.par} · ${c.budget} moves` +
-      (c.sign ? ` · sign: ${c.sign.label}` : '') + '</span>' +
+      (c.sign ? ` · sign: ${c.sign.label}` : '') +
+      (c.systems && c.systems.tide ? ` · ebb ${DIRS[c.tideDir].name}` : '') +
+      (c.systems && c.systems.anchor ? ' · anchor' : '') +
+      (c.systems && c.systems.winch ? ' · winch' : '') + '</span>' +
       (best ? `<span class="best-seal">${best}</span>` : '');
     btn.addEventListener('click', () => { ensureAudio(); sfx.tick(); startChannel(i); });
     list.appendChild(btn);
@@ -870,6 +907,28 @@ function describeEvents(events, move) {
       const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
       parts.push(`The ${kind} slips off its ring.`);
     }
+    if (e.type === 'anchor-drop') {
+      const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
+      parts.push(`The anchor splashes down beside the ${kind} — she will not drift on the ebb.`);
+    }
+    if (e.type === 'anchor-up') {
+      const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
+      parts.push(`The anchor comes up off the ${kind}, chain rattling.`);
+    }
+    if (e.type === 'winch') {
+      const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
+      parts.push(`The winch hauls the ${kind} into the tender's water as she backwaters.`);
+    }
+    if (e.type === 'drift') {
+      const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
+      parts.push(`The ebb takes the ${kind} ${DIRS[e.dir].name}.`);
+    }
+    if (e.type === 'drift-blocked') {
+      const kind = BUOY_KINDS[level.buoys[e.buoy].color].label;
+      const why = { edge: 'the channel posts', rock: 'bare rock', shoal: 'the shoal',
+        buoy: 'another buoy', tender: 'the tender herself' }[e.blocker];
+      parts.push(`The ebb tugs the ${kind} ${DIRS[e.dir].name}, but ${why} holds her.`);
+    }
   }
   return parts.join(' ');
 }
@@ -887,7 +946,7 @@ function doMove(move) {
   }
   state = result.state;
   restartArmed = false;
-  if (move !== 'hold') {
+  if (DIRS[move]) {
     targetHeading = Math.atan2(DIRS[move].dx, DIRS[move].dy);
   }
   anim = {
@@ -898,8 +957,8 @@ function doMove(move) {
     buoyTo: state.buoys.map((b) => cellToWorld(b.x, b.y)),
   };
   const pushed = result.events.some((e) => e.type === 'push');
-  if (move === 'hold') sfx.hold();
-  else if (pushed) sfx.push();
+  if (move === 'hold' || move === 'a') sfx.hold();
+  else if (pushed || move === 'f') sfx.push();
   else sfx.sail();
   for (const e of result.events) {
     if (e.type === 'moored') {
@@ -909,6 +968,21 @@ function doMove(move) {
       floater('moored', new THREE.Vector3(p.x, 1.3, p.z));
     }
     if (e.type === 'unmoored') sfx.unmoored();
+    if (e.type === 'anchor-drop' || e.type === 'anchor-up') {
+      const p = cellToWorld(state.buoys[e.buoy].x, state.buoys[e.buoy].y);
+      splash(new THREE.Vector3(p.x + 0.42, 0.15, p.z + 0.42), 10);
+      floater(e.type === 'anchor-drop' ? 'anchored' : 'anchor up',
+        new THREE.Vector3(p.x, 1.15, p.z), '#e8c87a');
+    }
+    if (e.type === 'winch') {
+      const p = cellToWorld(state.buoys[e.buoy].x, state.buoys[e.buoy].y);
+      splash(new THREE.Vector3(p.x, 0.15, p.z), 12);
+      floater('hauled', new THREE.Vector3(p.x, 1.15, p.z), '#e8c87a');
+    }
+    if (e.type === 'drift') {
+      const p = cellToWorld(e.to.x, e.to.y);
+      splash(new THREE.Vector3(p.x, 0.12, p.z), 7);
+    }
     if (e.type === 'push') {
       const p = cellToWorld(e.to.x, e.to.y);
       splash(new THREE.Vector3(p.x, 0.15, p.z), 8);
@@ -1006,6 +1080,8 @@ addEventListener('keydown', (e) => {
   if (screen !== 'play') return;
   if (e.code === 'KeyR' && e.shiftKey) { restart(); return; }
   if (e.code === 'Space') { e.preventDefault(); doMove('hold'); return; }
+  if (e.code === 'KeyQ') { doMove('a'); return; }
+  if (e.code === 'KeyE') { doMove('f'); return; }
   const dir = KEY_DIRS[e.code];
   if (dir) { e.preventDefault(); doMove(dir); }
 });
@@ -1051,6 +1127,8 @@ $('play-btn').addEventListener('click', () => {
   startChannel(Math.min(progress.last || 1, CHANNELS.length) - 1);
 });
 $('hold-btn').addEventListener('click', () => doMove('hold'));
+$('anchor-btn').addEventListener('click', () => doMove('a'));
+$('winch-btn').addEventListener('click', () => doMove('f'));
 $('restart-btn').addEventListener('click', () => { ensureAudio(); restart(); });
 $('pause-btn').addEventListener('click', () => togglePause(true));
 $('resume-btn').addEventListener('click', () => togglePause(false));
@@ -1144,13 +1222,21 @@ function animate(now) {
     m.userData.ghost.rotation.y = t * 0.7 + i;
     m.userData.ghost.visible = !flags[i];
   });
-  // Ebb ribbons drift slowly east and wrap — a sign, not a rule.
+  // Ebb ribbons stream down-tide — on IV a sign, on VII+ the rule.
   ebbChevrons.forEach((chev) => {
-    const span = level.w;
-    const drift = settings.flash ? 0 : (t * 0.22 + chev.userData.row * 0.35) % 1;
-    let x = chev.userData.baseX + drift;
-    if (x > span / 2 - 0.4) x -= span - 0.8;
-    chev.position.x = x;
+    const phase = settings.flash ? 0 : ((t * 0.3 + chev.userData.row * 0.35) % 1) - 0.5;
+    chev.position.x = chev.userData.baseX + chev.userData.dx * phase;
+    chev.position.z = chev.userData.baseZ + chev.userData.dz * phase;
+  });
+  // Anchor markers ride beside their buoy while anchored.
+  anchorMarkers.forEach((marker, i) => {
+    const on = !!(state.anchored && state.anchored[i]);
+    marker.visible = on;
+    if (on && buoyMeshes[i]) {
+      marker.position.set(buoyMeshes[i].position.x + 0.42,
+        buoyMeshes[i].position.y + 0.05, buoyMeshes[i].position.z + 0.42);
+      marker.rotation.y = t * 0.6;
+    }
   });
   legalMarkers.forEach((marker, i) => {
     if (marker.visible) {
@@ -1199,7 +1285,7 @@ requestAnimationFrame(animate);
 // Test hook (not in player-facing UI).
 window.__tender = {
   version: VERSION,
-  channels: CHANNELS.map((c) => ({ roman: c.roman, name: c.name, par: c.par, budget: c.budget, sign: c.sign ? c.sign.kind : null })),
+  channels: CHANNELS.map((c) => ({ roman: c.roman, name: c.name, par: c.par, budget: c.budget, sign: c.sign ? c.sign.kind : null, systems: c.systems || {}, tideDir: c.tideDir || null })),
   state: () => ({
     screen, levelIndex, roman: level.roman,
     tender: { ...state.tender },
@@ -1207,6 +1293,12 @@ window.__tender = {
     moored: mooredFlags(level, state),
     moves: state.moves, status: state.status, rank: state.rank,
     sign: level.sign ? level.sign.kind : null,
+    anchored: (state.anchored || []).slice(),
+    haulsLeft: state.haulsLeft,
+    systems: level.systems || {},
+    tideDir: level.tideDir || null,
+    nextEbb: level.systems && level.systems.tide
+      ? TIDE_EVERY - (state.moves % TIDE_EVERY) : null,
     animating: !!anim,
   }),
   start: (n) => startChannel(n - 1),

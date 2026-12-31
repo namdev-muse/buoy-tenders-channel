@@ -6,7 +6,7 @@
 <title>The Buoy Tender's Channel</title>
 <meta name="description" content="A 3D dawn-estuary channel-marking puzzle. Sail the tender, push every channel buoy onto its mooring ring, and mind the rock you cannot haul back from.">
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.3.0">
+<link rel="stylesheet" href="style.css?v=0.4.0">
 <script type="importmap">
 { "imports": {
   "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -49,6 +49,8 @@
 
   <nav id="controls" aria-label="Tender controls">
     <button id="hold-btn" class="chart-btn" title="Hold station (Space)"><span>Hold station</span><kbd>Space</kbd></button>
+    <button id="anchor-btn" class="chart-btn" title="Drop or pick up the anchor beside a buoy (Q, wakes VIII)"><span>Anchor</span><kbd>Q</kbd></button>
+    <button id="winch-btn" class="chart-btn" title="Winch-haul a buoy alongside (E, wakes IX)"><span>Winch</span><kbd>E</kbd></button>
     <button id="restart-btn" class="chart-btn" title="Sail the channel anew (Shift+R twice)"><span>Anew</span><kbd>⇧R</kbd></button>
     <button id="pause-btn" class="chart-btn" title="Rest at anchor (P)"><span>Rest</span><kbd>P</kbd></button>
     <button id="mute-btn" class="chart-btn" title="Sound (M)"><span>Sound</span><kbd>M</kbd></button>
@@ -99,10 +101,10 @@
       <label>Sound <input id="set-volume" type="range" min="0" max="100" value="70"></label>
     </div>
     <p id="menu-keys">Arrows / WASD or click a neighbouring cell to sail ·
-    Space holds station · Shift+R twice sails anew · P rest · M sound · Esc chart</p>
+    Space holds station · Q anchor (VIII) · E winch (IX) · Shift+R twice sails anew · P rest · M sound · Esc chart</p>
   </section>
 </div>
 
-<script type="module" src="game.js?v=0.3.0"></script>
+<script type="module" src="game.js?v=0.4.0"></script>
 </body>
 </html>

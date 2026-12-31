@@ -222,3 +222,10 @@ body { font-family: var(--serif); color: var(--ink); }
   #banner { font-size: 22px; top: auto; bottom: 74px; }
   #channel-list { grid-template-columns: 1fr 1fr; }
 }
+.rule-chip.live {
+  background: rgba(232, 200, 122, 0.28);
+  border-color: rgba(122, 90, 28, 0.75);
+  color: #4a380f;
+  font-weight: 700;
+}
+.chart-btn.sealed-btn { opacity: 0.55; }
