@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.1.0 — pure simulation.
+// The Buoy Tender's Channel v0.2.0 — pure simulation.
 // No DOM, no rendering, no randomness: the channel grid, buoy
 // pushing, moorings, ranks and the exact solver live here so the
 // smoke and bot harnesses can certify every channel headlessly.
@@ -12,7 +12,7 @@
 // of moves; rank S at par, A at par+2, B inside the budget
 // (par+4). There is no oracle: nothing here suggests where to sail.
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export const DIRS = {
   N: { dx: 0, dy: -1, name: 'north' },
@@ -119,7 +119,10 @@ export const BUOY_KINDS = {
   amber: { label: 'amber sphere', shape: 'sphere' },
 };
 
-// Channels I-III open at M1; IV-XII are sealed in the chart.
+// Channels I-VI open at M2; VII-XII are sealed in the chart.
+// IV-VI each carry one inert depth sign where it will stand:
+// ebb-stream ribbons (IV), the bow anchor (V), the winch drum
+// aft (VI) — labelled in the chart, still sealed as systems.
 // Pars are solver-optimal moves (certified in tests/bot.js);
 // budget is par+4. Walls: rock (grey, hard) and shoal (sand).
 export const CHANNELS = [
@@ -182,7 +185,76 @@ export const CHANNELS = [
     par: 24, budget: 28,
     hint: 'A moored buoy is still a wall to sail around. Mind where you leave each mark.',
   },
+  {
+    roman: 'IV', name: 'The Shoal Gate', sub: 'Ebb-stream ribbons on still water',
+    w: 9, h: 6, tender: { x: 2, y: 0 },
+    walls: [
+      { x: 7, y: 2, kind: 'rock' },
+      { x: 4, y: 0, kind: 'shoal' },
+      { x: 0, y: 5, kind: 'shoal' },
+      { x: 8, y: 5, kind: 'shoal' },
+    ],
+    buoys: [
+      { x: 2, y: 1, color: 'crimson' },
+      { x: 3, y: 4, color: 'emerald' },
+    ],
+    moorings: [
+      { x: 7, y: 3, color: 'crimson' },
+      { x: 6, y: 4, color: 'emerald' },
+    ],
+    par: 17, budget: 21,
+    sign: { kind: 'ebb', label: 'ebb-stream ribbons · the tide wakes VII' },
+    hint: 'Pale ribbons show where the ebb will run when it wakes in VII. For now the water is still — mind the rock.',
+  },
+  {
+    roman: 'V', name: 'Gullwater Bend', sub: 'The anchor rides at her bow',
+    w: 10, h: 7, tender: { x: 2, y: 0 },
+    walls: [
+      { x: 8, y: 2, kind: 'rock' },
+      { x: 1, y: 4, kind: 'rock' },
+      { x: 9, y: 0, kind: 'shoal' },
+      { x: 4, y: 6, kind: 'shoal' },
+      { x: 0, y: 6, kind: 'shoal' },
+      { x: 9, y: 6, kind: 'shoal' },
+    ],
+    buoys: [
+      { x: 2, y: 1, color: 'crimson' },
+      { x: 5, y: 4, color: 'emerald' },
+      { x: 2, y: 5, color: 'amber' },
+    ],
+    moorings: [
+      { x: 8, y: 3, color: 'crimson' },
+      { x: 7, y: 4, color: 'emerald' },
+      { x: 5, y: 5, color: 'amber' },
+    ],
+    par: 26, budget: 30,
+    sign: { kind: 'anchor', label: 'the bow anchor · wakes VIII' },
+    hint: 'Her bow anchor is shipped and waiting for VIII. Today your only anchor is the order you moor them in.',
+  },
+  {
+    roman: 'VI', name: 'The Harbour Mouth', sub: 'The winch drum waits aft',
+    w: 8, h: 7, tender: { x: 2, y: 0 },
+    walls: [
+      { x: 6, y: 2, kind: 'rock' },
+      { x: 0, y: 6, kind: 'shoal' },
+      { x: 7, y: 6, kind: 'shoal' },
+    ],
+    buoys: [
+      { x: 2, y: 1, color: 'crimson' },
+      { x: 4, y: 4, color: 'emerald' },
+      { x: 2, y: 5, color: 'amber' },
+    ],
+    moorings: [
+      { x: 6, y: 3, color: 'crimson' },
+      { x: 6, y: 4, color: 'emerald' },
+      { x: 5, y: 5, color: 'amber' },
+    ],
+    par: 21, budget: 25,
+    sign: { kind: 'winch', label: 'the winch drum aft · wakes IX' },
+    hint: 'The winch drum aft wakes in IX. Until then, a buoy shouldered against rock stays there.',
+  },
 ];
+
 
 export function createState(level) {
   return {

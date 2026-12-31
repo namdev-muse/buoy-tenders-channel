@@ -31,15 +31,25 @@ cannot be hauled back.
 
 ![Channel I, First Moorings](docs/screenshots/channel1.png)
 
-## Channels (v0.1.0)
+## Channels (v0.2.0)
 
 | Channel | Name | Buoys | Par | Moves |
 |---|---|---|---|---|
 | I | First Moorings | 2 | 10 | 14 |
 | II | The Long Reach | 2 | 16 | 20 |
 | III | Three Marks at Dawn | 3 | 24 | 28 |
+| IV | The Shoal Gate | 2 | 17 | 21 |
+| V | Gullwater Bend | 3 | 26 | 30 |
+| VI | The Harbour Mouth | 3 | 21 | 25 |
 
-Channels IV–XII are sealed in the chart and surveyed in later
+Pars sawtooth — a rest beat at IV after III, a spike at V,
+then VI eases off before the systems wake. Channels IV–VI each
+carry one inert depth sign where it will stand, labelled in the
+chart: ebb-stream ribbons drifting on the water (IV), the bow
+anchor with its chain (V), and the winch drum with crank and
+rope coil aft (VI). They are signs only, for now.
+
+Channels VII–XII are sealed in the chart and surveyed in later
 milestones. Three systems wait sealed as "?" chips: the **ebb
 tide** (VII — every 4th move unanchored buoys drift down-tide),
 the **anchor** (VIII — pin a buoy against the ebb), and the
@@ -49,7 +59,7 @@ Every channel is solver-certified: an exact A* solver moors at
 par rank S, a greedy nearest-buoy push strategy fails every
 channel (it shoulders the crimson buoy east into the rock's
 shadow and stalls), and random legal sailing wins 0.00% of 2000
-seeded trials on each channel.
+seeded trials on each of the six channels.
 
 ## Tech
 

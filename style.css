@@ -86,6 +86,10 @@ body { font-family: var(--serif); color: var(--ink); }
   padding: 3px 9px 2px; border-radius: 999px; color: var(--ink-soft);
   border: 1.5px dashed rgba(169,124,47,.75); background: rgba(255,250,235,.5);
 }
+.rule-chip.sign {
+  border-style: solid; color: #fdf6df; background: #7a5c22;
+  border-color: #5d4517; font-weight: 600;
+}
 #readout { margin-top: 11px; min-height: 38px; font-size: 14.5px; line-height: 1.35;
   color: var(--teal-deep); border-top: 1px solid rgba(169,124,47,.45); padding-top: 8px; }
 #readout.denial { color: var(--wax); }

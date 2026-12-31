@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.1.0 — 3D dawn-estuary channel-marking
+// The Buoy Tender's Channel v0.2.0 — 3D dawn-estuary channel-marking
 // puzzle. Sail the tender one cell; sailing into a buoy pushes it.
 // Moor every buoy on its colour-matched ring inside the move budget.
 // Three.js 0.160.0 via unpkg import map; sim in physics.js.
@@ -7,17 +7,16 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   VERSION, CHANNELS, DIRS, createState, applyMove, legalMoves,
   mooredFlags, BUOY_KINDS,
-} from './physics.js?v=0.1.0';
+} from './physics.js?v=0.2.0';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const UNLOCK_ALL = params.get('unlock') === '1';
 
-// Sealed chart entries IV-XII (built in later milestones).
+// Sealed chart entries VII-XII (built in later milestones).
+// IV-VI opened at M2 with inert depth signs (ebb ribbons, bow
+// anchor, winch drum) labelled where they stand.
 const SEALED = [
-  ['IV', 'The Shoal Gate', 'sealed · surveyed soon'],
-  ['V', 'Gullwater Bend', 'sealed · surveyed soon'],
-  ['VI', 'The Harbour Mouth', 'sealed · surveyed soon'],
   ['VII', 'Ebbwater', 'sealed · the ebb tide wakes'],
   ['VIII', 'Anchor Watch', 'sealed · the anchor wakes'],
   ['IX', 'The Winch', 'sealed · the winch wakes'],
@@ -307,7 +306,7 @@ for (let i = 0; i < 6; i++) {
 }
 
 // ---------- authored models ----------
-function buildTender() {
+function buildTender(signKind = null) {
   const boat = new THREE.Group();
   // Hull: plan-view outline extruded, tarred timber with red boot-top.
   const hullShape = new THREE.Shape();
@@ -361,14 +360,32 @@ function buildTender() {
   const pennant = new THREE.Mesh(pennantGeo,
     new THREE.MeshStandardMaterial({ color: 0xb23a3a, side: THREE.DoubleSide, roughness: 0.8 }));
   pennant.position.set(0, 1.34, 0.3);
-  // Sealed-system signs: anchor at the bow, winch drum aft (inert at M1).
+  // Sealed-system signs: anchor at the bow, winch drum aft (inert
+  // until M4). On its sign channel each stands large and labelled
+  // by the chart chip: the anchor with its chain on V, the winch
+  // drum with crank and rope coil on VI.
   const anchor = new THREE.Group();
   const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), MAT.iron);
   const arms = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 12, Math.PI), MAT.iron);
   arms.position.y = -0.13; arms.rotation.z = Math.PI;
-  anchor.add(shank, arms);
-  anchor.position.set(0.2, 0.42, 0.38);
-  anchor.rotation.x = 0.5;
+  const stock = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 6), MAT.deck);
+  stock.rotation.z = Math.PI / 2; stock.position.y = 0.11;
+  anchor.add(shank, arms, stock);
+  if (signKind === 'anchor') {
+    anchor.scale.setScalar(1.65);
+    anchor.position.set(0, 0.5, 0.44);
+    anchor.rotation.x = 0.35;
+    // Chain links running from the anchor up over the bow.
+    for (let i = 0; i < 5; i++) {
+      const link = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.014, 6, 10), MAT.iron);
+      link.position.set(0, 0.62 - i * 0.045, 0.34 - i * 0.07);
+      link.rotation.y = (i % 2) * Math.PI / 2;
+      boat.add(link);
+    }
+  } else {
+    anchor.position.set(0.2, 0.42, 0.38);
+    anchor.rotation.x = 0.5;
+  }
   const winch = new THREE.Group();
   const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.2, 12), MAT.iron);
   drum.rotation.z = Math.PI / 2;
@@ -376,7 +393,27 @@ function buildTender() {
   drumSideL.rotation.z = Math.PI / 2; drumSideL.position.x = -0.11;
   const drumSideR = drumSideL.clone(); drumSideR.position.x = 0.11;
   winch.add(drum, drumSideL, drumSideR);
-  winch.position.set(0, 0.47, -0.36);
+  if (signKind === 'winch') {
+    winch.scale.setScalar(1.5);
+    winch.position.set(0, 0.55, -0.34);
+    // Rope wound on the drum, a crank handle, and a spare coil.
+    for (let i = 0; i < 3; i++) {
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.022, 6, 16), MAT.deck);
+      wrap.rotation.y = Math.PI / 2;
+      wrap.position.x = -0.05 + i * 0.05;
+      winch.add(wrap);
+    }
+    const crank = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.2, 6), MAT.brass);
+    crank.position.set(0.2, 0.08, 0);
+    crank.rotation.z = 0.7;
+    winch.add(crank);
+    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.04, 8, 18), MAT.deck);
+    coil.rotation.x = Math.PI / 2;
+    coil.position.set(0.18, 0.42, -0.3);
+    boat.add(coil);
+  } else {
+    winch.position.set(0, 0.47, -0.36);
+  }
   // Tire fenders and crates.
   const fenderGeo = new THREE.TorusGeometry(0.09, 0.035, 8, 14);
   [-0.34, 0.34].forEach((x) => {
@@ -536,6 +573,7 @@ let tenderMesh = null;
 let buoyMeshes = [];
 let mooringMeshes = [];
 let legalMarkers = [];
+let ebbChevrons = [];
 let hoverMarker = null;
 const cellToWorld = (x, y) => new THREE.Vector3(x - (level.w - 1) / 2, 0, y - (level.h - 1) / 2);
 
@@ -585,6 +623,30 @@ function buildBoard() {
   };
   for (let x = 0; x < level.w; x++) { addPost(x, -0.78); addPost(x, level.h - 0.22); }
   for (let y = 0; y < level.h; y++) { addPost(-0.78, y); addPost(level.w - 0.22, y); }
+  // Inert depth sign (IV): ebb-stream ribbons — pale chevrons
+  // drifting east on the water where the tide will run in VII.
+  ebbChevrons = [];
+  if (level.sign && level.sign.kind === 'ebb') {
+    const chevMat = new THREE.MeshBasicMaterial({
+      color: 0xf2e3ba, transparent: true, opacity: 0.5, depthWrite: false,
+    });
+    const armGeo = new THREE.BoxGeometry(0.34, 0.012, 0.07);
+    for (const rowY of [1, 3]) {
+      for (let i = 0; i < level.w; i++) {
+        const chev = new THREE.Group();
+        const a1 = new THREE.Mesh(armGeo, chevMat);
+        a1.rotation.y = -0.65; a1.position.z = -0.1;
+        const a2 = new THREE.Mesh(armGeo, chevMat);
+        a2.rotation.y = 0.65; a2.position.z = 0.1;
+        chev.add(a1, a2);
+        const p = cellToWorld(i, rowY);
+        chev.position.set(p.x, 0.028, p.z);
+        chev.userData = { baseX: p.x, row: rowY };
+        boardGroup.add(chev);
+        ebbChevrons.push(chev);
+      }
+    }
+  }
   // Walls, moorings, buoys, tender.
   level.walls.forEach((wall, i) => {
     const mesh = wall.kind === 'rock' ? buildRock(500 + i * 37) : buildShoal(900 + i * 53);
@@ -604,7 +666,7 @@ function buildBoard() {
     boardGroup.add(mesh);
     return mesh;
   });
-  tenderMesh = buildTender();
+  tenderMesh = buildTender(level.sign ? level.sign.kind : null);
   tenderMesh.position.copy(cellToWorld(level.tender.x, level.tender.y));
   tenderMesh.rotation.y = Math.PI; // bow north at rest
   boardGroup.add(tenderMesh);
@@ -730,6 +792,7 @@ function updateHud() {
   $('sailed-note').textContent = 'sailed ' + state.moves;
   $('hint').textContent = level.hint;
   $('rule-chips').innerHTML =
+    (level.sign ? `<span class="rule-chip sign">sign: ${level.sign.label}</span>` : '') +
     '<span class="rule-chip">? ebb tide · wakes VII</span>' +
     '<span class="rule-chip">? the anchor · wakes VIII</span>' +
     '<span class="rule-chip">? the winch · wakes IX</span>';
@@ -778,7 +841,8 @@ function buildChannelList() {
     const best = progress.best[i + 1];
     btn.innerHTML = `<span class="roman">Channel ${c.roman}</span>` +
       `<span class="cname">${c.name}</span>` +
-      `<span class="cmeta">${c.buoys.length} buoys · par ${c.par} · ${c.budget} moves</span>` +
+      `<span class="cmeta">${c.buoys.length} buoys · par ${c.par} · ${c.budget} moves` +
+      (c.sign ? ` · sign: ${c.sign.label}` : '') + '</span>' +
       (best ? `<span class="best-seal">${best}</span>` : '');
     btn.addEventListener('click', () => { ensureAudio(); sfx.tick(); startChannel(i); });
     list.appendChild(btn);
@@ -1087,6 +1151,14 @@ function animate(now) {
     m.userData.ghost.rotation.y = t * 0.7 + i;
     m.userData.ghost.visible = !flags[i];
   });
+  // Ebb ribbons drift slowly east and wrap — a sign, not a rule.
+  ebbChevrons.forEach((chev) => {
+    const span = level.w;
+    const drift = settings.flash ? 0 : (t * 0.22 + chev.userData.row * 0.35) % 1;
+    let x = chev.userData.baseX + drift;
+    if (x > span / 2 - 0.4) x -= span - 0.8;
+    chev.position.x = x;
+  });
   legalMarkers.forEach((marker, i) => {
     if (marker.visible) {
       const s = settings.flash ? 1 : 1 + Math.sin(t * 3.4 + i) * 0.1;
@@ -1134,13 +1206,14 @@ requestAnimationFrame(animate);
 // Test hook (not in player-facing UI).
 window.__tender = {
   version: VERSION,
-  channels: CHANNELS.map((c) => ({ roman: c.roman, name: c.name, par: c.par, budget: c.budget })),
+  channels: CHANNELS.map((c) => ({ roman: c.roman, name: c.name, par: c.par, budget: c.budget, sign: c.sign ? c.sign.kind : null })),
   state: () => ({
     screen, levelIndex, roman: level.roman,
     tender: { ...state.tender },
     buoys: state.buoys.map((b) => ({ ...b })),
     moored: mooredFlags(level, state),
     moves: state.moves, status: state.status, rank: state.rank,
+    sign: level.sign ? level.sign.kind : null,
     animating: !!anim,
   }),
   start: (n) => startChannel(n - 1),
