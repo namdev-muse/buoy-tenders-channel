@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.2.0 — smoke tests for the pure sim.
+// The Buoy Tender's Channel v0.3.0 — smoke tests for the pure sim.
 import {
   VERSION, CHANNELS, SYSTEMS, SYSTEM_WAKES, createState, applyMove,
   legalMoves, mooredFlags, allMoored, rankFor, solve, cellBlocker,
@@ -12,16 +12,17 @@ function check(name, cond, extra) {
   else { failed++; console.error('  FAIL ' + name + (extra !== undefined ? ' — ' + extra : '')); }
 }
 
-check('version 0.2.0', VERSION === '0.2.0');
-check('six channels open at M2', CHANNELS.length === 6);
-check('romans I-VI', CHANNELS.map((c) => c.roman).join(' ') === 'I II III IV V VI');
-check('sawtooth pars 10/16/24/17/26/21',
-  CHANNELS.map((c) => c.par).join('/') === '10/16/24/17/26/21');
+check('version 0.3.0', VERSION === '0.3.0');
+check('twelve channels open at M3', CHANNELS.length === 12);
+check('romans I-XII', CHANNELS.map((c) => c.roman).join(' ') === 'I II III IV V VI VII VIII IX X XI XII');
+check('sawtooth pars 10/16/24/17/26/21/19/28/22/27/24/29',
+  CHANNELS.map((c) => c.par).join('/') === '10/16/24/17/26/21/19/28/22/27/24/29');
 check('inert signs IV ebb, V anchor, VI winch, none on I-III',
   CHANNELS.slice(0, 3).every((c) => !c.sign) &&
   CHANNELS[3].sign.kind === 'ebb' && CHANNELS[4].sign.kind === 'anchor' &&
   CHANNELS[5].sign.kind === 'winch' &&
-  CHANNELS.slice(3).every((c) => c.sign.label.length > 10));
+  CHANNELS.slice(3, 6).every((c) => c.sign.label.length > 10) &&
+  CHANNELS.slice(6).every((c) => !c.sign));
 for (const c of CHANNELS) {
   check('channel ' + c.roman + ' budget is par+4', c.budget === c.par + 4);
   check('channel ' + c.roman + ' buoys match moorings by colour',
@@ -91,7 +92,7 @@ for (const c of CHANNELS) {
 }
 
 // Sealed depth systems: flags false, helpers bound and exact.
-check('systems still sealed at M2',
+check('systems still sealed at M3',
   SYSTEMS.tide === false && SYSTEMS.anchor === false && SYSTEMS.winch === false);
 check('system wakes VII/VIII/IX',
   SYSTEM_WAKES.tide === 'VII' && SYSTEM_WAKES.anchor === 'VIII' && SYSTEM_WAKES.winch === 'IX');

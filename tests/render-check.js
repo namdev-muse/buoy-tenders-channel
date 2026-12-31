@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.2.0 — headless render check.
+// The Buoy Tender's Channel v0.3.0 — headless render check.
 // Serves the game locally, drives it through the public keyboard
 // input and the __tender hook, and captures menu / channel /
 // mid-push / win / fail / portrait / wide screenshots for the
@@ -28,11 +28,11 @@ let failed = 0;
   await goto();
   let st = await page.evaluate(() => window.__tender.state());
   check('menu over live estuary', st.screen === 'menu', st.screen);
-  check('version hook 0.2.0', await page.evaluate(() => window.__tender.version) === '0.2.0');
+  check('version hook 0.3.0', await page.evaluate(() => window.__tender.version) === '0.3.0');
   check('chart lists 12 channels',
     await page.evaluate(() => document.querySelectorAll('.channel-entry').length) === 12);
-  check('6 sealed entries', await page.evaluate(() =>
-    document.querySelectorAll('.channel-entry.sealed').length) === 6);
+  check('no sealed entries at M3', await page.evaluate(() =>
+    document.querySelectorAll('.channel-entry.sealed').length) === 0);
   check('chart names the IV-VI signs', await page.evaluate(() => {
     const t = document.getElementById('channel-list').textContent;
     return t.includes('ebb-stream ribbons') && t.includes('bow anchor') &&
@@ -132,9 +132,17 @@ let failed = 0;
   const { page, errors, goto, shot, close } = await launchGame({ width: 1280, height: 720 });
   await goto('?level=2');
   await page.waitForTimeout(600);
-  const st = await page.evaluate(() => window.__tender.state());
+  let st = await page.evaluate(() => window.__tender.state());
   check('deep link ?level=2 opens channel II', st.roman === 'II' && st.screen === 'play');
   await shot(path.join(SHOTS, 'channel2-1280.png'));
+  // Channel XII (hardest) active play at 1280 for the scorecard.
+  await page.evaluate(() => window.__tender.start(12));
+  await page.waitForTimeout(600);
+  await pressLine(page, 'SSWSEEE');
+  st = await page.evaluate(() => window.__tender.state());
+  check('channel XII active play', st.roman === 'XII' && st.moves === 7 && st.status === 'sailing',
+    JSON.stringify(st));
+  await shot(path.join(SHOTS, 'channel12-1280.png'));
   check('no console errors (1280x720)', errors.length === 0, errors.join(' | '));
   await close();
 }
@@ -151,7 +159,7 @@ let failed = 0;
   await goto();
   await page.waitForTimeout(600);
   await shot(path.join(SHOTS, 'portrait-menu.png'));
-  await page.evaluate(() => window.__tender.start(1));
+  await page.evaluate(() => window.__tender.start(12));
   await page.waitForTimeout(600);
   await shot(path.join(SHOTS, 'portrait.png'));
   check('no console errors (portrait)', errors.length === 0, errors.join(' | '));
