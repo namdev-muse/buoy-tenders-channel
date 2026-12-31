@@ -1,5 +1,37 @@
 # Devlog — The Buoy Tender's Channel
 
+## v0.5.0 — M5, the PEAK pass (2027-01-01)
+
+Graphics and menu max-out, clearing the M1–M4 defect queue.
+The camera sits lower and closer with the board docked right
+of the chart card, so the horizon finally enters the frame:
+low pine-crested headlands in two depths, the striped
+lighthouse with its lamp lit, a harbour quay with warehouses
+and a crane to the north-west, mist banks behind the
+headland, and the dawn sun low in the east. Midground: moored
+boats with furled sails and masthead lamps, a far
+channel-marker row carrying red cones and green cans, reed
+islets with cattails. The charted reach is now a
+timber-fendered frame with brass corner caps, rope swags
+between the brass-capped posts, and richer water — seamless
+wavelet texture with depth patches and dawn sparkle, no
+repeat seam. The tender gains a cream sheer stripe, plank
+deck, brass stern rail, life ring, barrel, window mullions,
+lantern glow, funnel smoke and wake foam; buoys gain a
+reflective band, bigger bell and mooring chain. Readability:
+legal sail cells are brass diamonds with a centre dot (no
+longer confusable with mooring rings), ghost topmarks are
+translucent and tethered to their ring's brass centre, the
+anchor marker is a large brass glyph on a dark backing with
+a brass ring around its buoy, ebb chevrons are quieter, the
+ebb chip turns wax-red on the move before the ebb, sealed
+Anchor/Winch buttons name their waking channel, and the end
+card docks right so the settled board stays visible. The
+harbour chart gains a compass rose, double-ruled frame and
+tighter entries so the whole chart — settings and keys
+included — fits a 720p screen. Pushes, drifts and moorings
+answer with expanding splash rings. No sim changes: pars,
+solver lines and bot metrics are exactly as certified at M4.
 ## v0.4.0 — M4, the estuary wakes (2027-01-01)
 
 The three depth systems are unsealed. The **ebb tide** wakes in
