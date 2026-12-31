@@ -1,5 +1,34 @@
 # Devlog — The Buoy Tender's Channel
 
+## v0.4.0 — M4, the estuary wakes (2027-01-01)
+
+The three depth systems are unsealed. The **ebb tide** wakes in
+VII Ebbwater: every fourth move, after the tender's move, each
+unanchored buoy drifts one cell down-tide (north in VII, east
+in VIII, west in IX–X, south in XI, east in XII); blocked
+drifts are named, a countdown chip shows moves to the next
+ebb, and no tide fires on the move that moors the last buoy.
+The **anchor** wakes in VIII Anchor Watch: Q beside a buoy
+drops or picks up an anchor (two per flight, costs the move);
+anchored buoys ignore the ebb, and a brass anchor glyph rides
+beside its buoy. The **winch** wakes in IX The Winch: E beside
+a buoy hauls it into the tender's water as she backwaters
+(three hauls per flight; a blocked retreat is a named, free
+denial). Q/E because A/W are WASD sail keys. X–XII combine
+all three; IV–VI signs stay inert.
+
+VII–XII were re-searched under the binding rules (the sealed
+maps collapsed once the ebb did the pushing) and re-certified:
+pars 17/27/20/24/22/31, solver lines use the woken systems
+with at most one hold, greedy push-only play fails all six,
+random sailing wins 0/2000 each. Ablation proves every system
+load-bearing — with it switched off there is no line at or
+under par (exact off-pars where tractable: VII tide-off
+unsolvable, VIII tide-off unsolvable / anchor-off 28, IX
+tide-off 26 / winch-off 24, X tide-off 25 / winch-off 27,
+XI 23/28/32, XII tide-off 40 / anchor-off 48 / winch-off
+unsolvable). Tests: smoke 99, bot 78, tail-check 38.
+
 ## v0.3.0 — M3, the full chart surveyed (2027-01-01)
 
 Channels VII–XII searched and solver-certified, systems still
