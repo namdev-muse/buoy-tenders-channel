@@ -31,7 +31,7 @@ cannot be hauled back.
 
 ![Channel I, First Moorings](docs/screenshots/channel1.png)
 
-## Channels (v0.2.0)
+## Channels (v0.3.0)
 
 | Channel | Name | Buoys | Par | Moves |
 |---|---|---|---|---|
@@ -41,25 +41,32 @@ cannot be hauled back.
 | IV | The Shoal Gate | 2 | 17 | 21 |
 | V | Gullwater Bend | 3 | 26 | 30 |
 | VI | The Harbour Mouth | 3 | 21 | 25 |
+| VII | Ebbwater | 2 | 19 | 23 |
+| VIII | Anchor Watch | 3 | 28 | 32 |
+| IX | The Winch | 3 | 22 | 26 |
+| X | Cross-Tide | 3 | 27 | 31 |
+| XI | The Narrow Gut | 3 | 24 | 28 |
+| XII | The Tender's Channel | 3 | 29 | 33 |
 
-Pars sawtooth — a rest beat at IV after III, a spike at V,
-then VI eases off before the systems wake. Channels IV–VI each
-carry one inert depth sign where it will stand, labelled in the
-chart: ebb-stream ribbons drifting on the water (IV), the bow
-anchor with its chain (V), and the winch drum with crank and
-rope coil aft (VI). They are signs only, for now.
+Pars sawtooth — rest beats at IV, VII, IX and XI, spikes at
+V, VIII, X and the XII climax. Channels IV–VI each carry one
+inert depth sign where it will stand, labelled in the chart:
+ebb-stream ribbons drifting on the water (IV), the bow anchor
+with its chain (V), and the winch drum with crank and rope
+coil aft (VI). They are signs only, for now.
 
-Channels VII–XII are sealed in the chart and surveyed in later
-milestones. Three systems wait sealed as "?" chips: the **ebb
-tide** (VII — every 4th move unanchored buoys drift down-tide),
-the **anchor** (VIII — pin a buoy against the ebb), and the
-**winch** (IX — haul a buoy back toward the tender).
+All twelve channels are surveyed and open. VII–IX are named
+for the system that will wake there, but the three systems
+still wait sealed as "?" chips: the **ebb tide** (every 4th
+move unanchored buoys drift down-tide), the **anchor** (pin a
+buoy against the ebb), and the **winch** (haul a buoy back
+toward the tender).
 
 Every channel is solver-certified: an exact A* solver moors at
 par rank S, a greedy nearest-buoy push strategy fails every
-channel (it shoulders the crimson buoy east into the rock's
+channel (it shoulders a buoy into the rock's
 shadow and stalls), and random legal sailing wins 0.00% of 2000
-seeded trials on each of the six channels.
+seeded trials on each of the twelve channels.
 
 ## Tech
 

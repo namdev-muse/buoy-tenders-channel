@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.2.0 — pure simulation.
+// The Buoy Tender's Channel v0.3.0 — pure simulation.
 // No DOM, no rendering, no randomness: the channel grid, buoy
 // pushing, moorings, ranks and the exact solver live here so the
 // smoke and bot harnesses can certify every channel headlessly.
@@ -12,7 +12,7 @@
 // of moves; rank S at par, A at par+2, B inside the budget
 // (par+4). There is no oracle: nothing here suggests where to sail.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const DIRS = {
   N: { dx: 0, dy: -1, name: 'north' },
@@ -119,7 +119,8 @@ export const BUOY_KINDS = {
   amber: { label: 'amber sphere', shape: 'sphere' },
 };
 
-// Channels I-VI open at M2; VII-XII are sealed in the chart.
+// All twelve channels open at M3 (VII-XII surveyed, systems
+// still sealed until M4); sawtooth pars 19/28/22/27/24/29.
 // IV-VI each carry one inert depth sign where it will stand:
 // ebb-stream ribbons (IV), the bow anchor (V), the winch drum
 // aft (VI) — labelled in the chart, still sealed as systems.
@@ -252,6 +253,130 @@ export const CHANNELS = [
     par: 21, budget: 25,
     sign: { kind: 'winch', label: 'the winch drum aft · wakes IX' },
     hint: 'The winch drum aft wakes in IX. Until then, a buoy shouldered against rock stays there.',
+  },
+  {
+    roman: 'VII', name: 'Ebbwater', sub: 'Westward water, the ebb still charted only',
+    w: 9, h: 7, tender: { x: 6, y: 0 },
+    walls: [
+      { x: 3, y: 2, kind: 'rock' },
+      { x: 7, y: 3, kind: 'shoal' },
+      { x: 0, y: 6, kind: 'shoal' },
+    ],
+    buoys: [
+      { x: 6, y: 1, color: 'crimson' },
+      { x: 5, y: 4, color: 'emerald' },
+    ],
+    moorings: [
+      { x: 3, y: 3, color: 'crimson' },
+      { x: 0, y: 4, color: 'emerald' },
+    ],
+    par: 19, budget: 23,
+    hint: 'This reach runs west. Shoulder the crimson south before you turn her toward her ring.',
+  },
+  {
+    roman: 'VIII', name: 'Anchor Watch', sub: 'A long east reach, no anchor yet to help',
+    w: 9, h: 6, tender: { x: 2, y: 0 },
+    walls: [
+      { x: 8, y: 2, kind: 'rock' },
+      { x: 3, y: 0, kind: 'shoal' },
+      { x: 1, y: 4, kind: 'rock' },
+      { x: 8, y: 5, kind: 'shoal' },
+    ],
+    buoys: [
+      { x: 2, y: 1, color: 'crimson' },
+      { x: 3, y: 4, color: 'emerald' },
+      { x: 2, y: 5, color: 'amber' },
+    ],
+    moorings: [
+      { x: 8, y: 3, color: 'crimson' },
+      { x: 7, y: 4, color: 'emerald' },
+      { x: 4, y: 5, color: 'amber' },
+    ],
+    par: 28, budget: 32,
+    hint: 'Three marks and no anchor to pin them with yet. The order you settle them is the anchor.',
+  },
+  {
+    roman: 'IX', name: 'The Winch', sub: 'West again, and nothing to haul her back',
+    w: 9, h: 7, tender: { x: 6, y: 0 },
+    walls: [
+      { x: 2, y: 2, kind: 'rock' },
+      { x: 5, y: 0, kind: 'shoal' },
+      { x: 7, y: 4, kind: 'rock' },
+      { x: 0, y: 6, kind: 'shoal' },
+    ],
+    buoys: [
+      { x: 6, y: 1, color: 'crimson' },
+      { x: 5, y: 4, color: 'emerald' },
+      { x: 7, y: 5, color: 'amber' },
+    ],
+    moorings: [
+      { x: 2, y: 3, color: 'crimson' },
+      { x: 1, y: 4, color: 'emerald' },
+      { x: 5, y: 5, color: 'amber' },
+    ],
+    par: 22, budget: 26,
+    hint: 'The winch is still sealed. West of the rock is a long way back — push from the right side.',
+  },
+  {
+    roman: 'X', name: 'Cross-Tide', sub: 'The widest water on the chart',
+    w: 10, h: 6, tender: { x: 7, y: 0 },
+    walls: [
+      { x: 2, y: 2, kind: 'rock' },
+      { x: 8, y: 3, kind: 'shoal' },
+      { x: 0, y: 5, kind: 'shoal' },
+    ],
+    buoys: [
+      { x: 7, y: 1, color: 'crimson' },
+      { x: 4, y: 4, color: 'emerald' },
+      { x: 8, y: 5, color: 'amber' },
+    ],
+    moorings: [
+      { x: 2, y: 3, color: 'crimson' },
+      { x: 1, y: 4, color: 'emerald' },
+      { x: 6, y: 5, color: 'amber' },
+    ],
+    par: 27, budget: 31,
+    hint: 'Wide water, long shoulders. Settle the far marks before the near ones wall you in.',
+  },
+  {
+    roman: 'XI', name: 'The Narrow Gut', sub: 'A tight gut past the shoal',
+    w: 8, h: 7, tender: { x: 2, y: 0 },
+    walls: [
+      { x: 6, y: 2, kind: 'rock' },
+      { x: 1, y: 3, kind: 'shoal' },
+      { x: 7, y: 6, kind: 'shoal' },
+    ],
+    buoys: [
+      { x: 2, y: 1, color: 'crimson' },
+      { x: 5, y: 4, color: 'emerald' },
+      { x: 2, y: 5, color: 'amber' },
+    ],
+    moorings: [
+      { x: 6, y: 3, color: 'crimson' },
+      { x: 7, y: 4, color: 'emerald' },
+      { x: 5, y: 5, color: 'amber' },
+    ],
+    par: 24, budget: 28,
+    hint: 'The gut is narrow and the shoal cuts the short way home. Plan the return before the push.',
+  },
+  {
+    roman: 'XII', name: "The Tender's Channel", sub: 'The whole estuary, end to end',
+    w: 9, h: 6, tender: { x: 2, y: 0 },
+    walls: [
+      { x: 5, y: 2, kind: 'rock' },
+    ],
+    buoys: [
+      { x: 2, y: 1, color: 'crimson' },
+      { x: 3, y: 4, color: 'emerald' },
+      { x: 1, y: 5, color: 'amber' },
+    ],
+    moorings: [
+      { x: 5, y: 3, color: 'crimson' },
+      { x: 8, y: 4, color: 'emerald' },
+      { x: 7, y: 5, color: 'amber' },
+    ],
+    par: 29, budget: 33,
+    hint: 'Every lesson at once: the rock, the order, the long way back. Moor her like you mean it.',
   },
 ];
 

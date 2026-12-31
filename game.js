@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.2.0 — 3D dawn-estuary channel-marking
+// The Buoy Tender's Channel v0.3.0 — 3D dawn-estuary channel-marking
 // puzzle. Sail the tender one cell; sailing into a buoy pushes it.
 // Moor every buoy on its colour-matched ring inside the move budget.
 // Three.js 0.160.0 via unpkg import map; sim in physics.js.
@@ -7,23 +7,16 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   VERSION, CHANNELS, DIRS, createState, applyMove, legalMoves,
   mooredFlags, BUOY_KINDS,
-} from './physics.js?v=0.2.0';
+} from './physics.js?v=0.3.0';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const UNLOCK_ALL = params.get('unlock') === '1';
 
-// Sealed chart entries VII-XII (built in later milestones).
-// IV-VI opened at M2 with inert depth signs (ebb ribbons, bow
-// anchor, winch drum) labelled where they stand.
-const SEALED = [
-  ['VII', 'Ebbwater', 'sealed · the ebb tide wakes'],
-  ['VIII', 'Anchor Watch', 'sealed · the anchor wakes'],
-  ['IX', 'The Winch', 'sealed · the winch wakes'],
-  ['X', 'Cross-Tide', 'sealed · systems combine'],
-  ['XI', 'The Narrow Gut', 'sealed · systems combine'],
-  ['XII', "The Tender's Channel", 'sealed · the whole estuary'],
-];
+// All twelve channels surveyed and open at M3. The depth
+// systems themselves stay sealed until M4 — VII-IX are named
+// for the system that will wake there, and their hints say so.
+const SEALED = [];
 const COLOR_HEX = { crimson: 0xb23a3a, emerald: 0x2e7d5b, amber: 0xd99a2b };
 
 // ---------- settings + progress ----------
@@ -793,9 +786,9 @@ function updateHud() {
   $('hint').textContent = level.hint;
   $('rule-chips').innerHTML =
     (level.sign ? `<span class="rule-chip sign">sign: ${level.sign.label}</span>` : '') +
-    '<span class="rule-chip">? ebb tide · wakes VII</span>' +
-    '<span class="rule-chip">? the anchor · wakes VIII</span>' +
-    '<span class="rule-chip">? the winch · wakes IX</span>';
+    '<span class="rule-chip">? ebb tide · sealed</span>' +
+    '<span class="rule-chip">? the anchor · sealed</span>' +
+    '<span class="rule-chip">? the winch · sealed</span>';
   updateLegalMarkers();
 }
 
