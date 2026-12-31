@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.1.0 — headless render check.
+// The Buoy Tender's Channel v0.2.0 — headless render check.
 // Serves the game locally, drives it through the public keyboard
 // input and the __tender hook, and captures menu / channel /
 // mid-push / win / fail / portrait / wide screenshots for the
@@ -28,11 +28,16 @@ let failed = 0;
   await goto();
   let st = await page.evaluate(() => window.__tender.state());
   check('menu over live estuary', st.screen === 'menu', st.screen);
-  check('version hook 0.1.0', await page.evaluate(() => window.__tender.version) === '0.1.0');
+  check('version hook 0.2.0', await page.evaluate(() => window.__tender.version) === '0.2.0');
   check('chart lists 12 channels',
     await page.evaluate(() => document.querySelectorAll('.channel-entry').length) === 12);
-  check('9 sealed entries', await page.evaluate(() =>
-    document.querySelectorAll('.channel-entry.sealed').length) === 9);
+  check('6 sealed entries', await page.evaluate(() =>
+    document.querySelectorAll('.channel-entry.sealed').length) === 6);
+  check('chart names the IV-VI signs', await page.evaluate(() => {
+    const t = document.getElementById('channel-list').textContent;
+    return t.includes('ebb-stream ribbons') && t.includes('bow anchor') &&
+      t.includes('winch drum');
+  }));
   check('settings wired', await page.evaluate(() =>
     !!document.getElementById('set-shake') && !!document.getElementById('set-flash') &&
     !!document.getElementById('set-volume')));
@@ -102,6 +107,23 @@ let failed = 0;
   st = await page.evaluate(() => window.__tender.state());
   check('channel III three buoys', st.buoys.length === 3 && st.roman === 'III');
   await shot(path.join(SHOTS, 'channel3.png'));
+
+  // M2 sign channels: IV ebb ribbons, V anchor, VI winch.
+  for (const [n, roman, sign, shotName] of [
+    [4, 'IV', 'ebb', 'channel4.png'],
+    [5, 'V', 'anchor', 'channel5.png'],
+    [6, 'VI', 'winch', 'channel6.png'],
+  ]) {
+    await page.evaluate((k) => window.__tender.start(k), n);
+    await page.waitForTimeout(600);
+    st = await page.evaluate(() => window.__tender.state());
+    check('channel ' + roman + ' sign ' + sign,
+      st.roman === roman && st.sign === sign && st.status === 'sailing',
+      JSON.stringify(st));
+    check('channel ' + roman + ' HUD sign chip', await page.evaluate(() =>
+      !!document.querySelector('.rule-chip.sign')));
+    await shot(path.join(SHOTS, shotName));
+  }
 
   check('no console errors (1600x900)', errors.length === 0, errors.join(' | '));
   await close();

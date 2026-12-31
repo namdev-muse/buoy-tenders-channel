@@ -1,5 +1,5 @@
-// The Buoy Tender's Channel v0.1.0 — bot certification.
-// Solver moors at par rank S on I-III; the greedy nearest-buoy
+// The Buoy Tender's Channel v0.2.0 — bot certification.
+// Solver moors at par rank S on I-VI; the greedy nearest-buoy
 // push strategy FAILS every channel; random legal sailing wins at
 // most 5% (2000 seeded trials); holding station forever never
 // wins. Deterministic seeded RNG.
