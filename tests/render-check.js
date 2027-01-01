@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.5.1 — headless render check.
+// The Buoy Tender's Channel v1.0.0 — headless render check.
 // Serves the game locally, drives it through the public keyboard
 // input and the __tender hook, and captures menu / channel /
 // mid-push / win / fail / portrait / wide screenshots for the
@@ -28,7 +28,7 @@ let failed = 0;
   await goto();
   let st = await page.evaluate(() => window.__tender.state());
   check('menu over live estuary', st.screen === 'menu', st.screen);
-  check('version hook 0.5.1', await page.evaluate(() => window.__tender.version) === '0.5.1');
+  check('version hook 1.0.0', await page.evaluate(() => window.__tender.version) === '1.0.0');
   check('chart lists 12 channels',
     await page.evaluate(() => document.querySelectorAll('.channel-entry').length) === 12);
   check('no sealed entries at M4', await page.evaluate(() =>

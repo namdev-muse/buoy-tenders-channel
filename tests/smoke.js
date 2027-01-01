@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.5.1 — smoke tests for the pure sim.
+// The Buoy Tender's Channel v1.0.0 — smoke tests for the pure sim.
 import {
   VERSION, CHANNELS, SYSTEMS, SYSTEM_WAKES, createState, applyMove,
   legalMoves, mooredFlags, allMoored, rankFor, solve, cellBlocker,
@@ -12,7 +12,7 @@ function check(name, cond, extra) {
   else { failed++; console.error('  FAIL ' + name + (extra !== undefined ? ' — ' + extra : '')); }
 }
 
-check('version 0.5.1', VERSION === '0.5.1');
+check('version 1.0.0', VERSION === '1.0.0');
 check('twelve channels open at M4', CHANNELS.length === 12);
 check('romans I-XII', CHANNELS.map((c) => c.roman).join(' ') === 'I II III IV V VI VII VIII IX X XI XII');
 check('sawtooth pars 10/16/24/17/26/21/17/27/20/24/22/31',
