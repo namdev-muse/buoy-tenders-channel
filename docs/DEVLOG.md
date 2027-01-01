@@ -1,5 +1,14 @@
 # Devlog — The Buoy Tender's Channel
 
+## v1.0.0 — release (2027-01-01)
+
+Release-only bump from the playtested v0.5.1 build: no
+gameplay, feel or UI code changes. Twelve solver-certified
+channels, the ebb/anchor/winch depth systems load-bearing on
+VII–XII (ablation-proven), PEAK visual scorecard avg 2.6 with
+no category below 2. The final live playthrough judges the
+v0.5.1 adjacency outlines again before the tag is cut.
+
 ## v0.5.1 — M5 readability patch (2027-01-01)
 
 The by-eye Channel XII playtest called the fun GO but flagged
