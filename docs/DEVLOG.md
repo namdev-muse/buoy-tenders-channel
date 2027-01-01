@@ -1,5 +1,12 @@
 # Devlog — The Buoy Tender's Channel
 
+## v0.5.1 — M5 readability patch (2027-01-01)
+
+The by-eye Channel XII playtest called the fun GO but flagged
+exact grid adjacency in the angled view. Tender and buoys now
+carry cell outlines in their own colour; a buoy alongside the
+tender (anchor/winch range) burns brighter and pulses.
+
 ## v0.5.0 — M5, the PEAK pass (2027-01-01)
 
 Graphics and menu max-out, clearing the M1–M4 defect queue.
