@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.5.1 — 3D dawn-estuary channel-marking
+// The Buoy Tender's Channel v1.0.0 — 3D dawn-estuary channel-marking
 // puzzle. Sail the tender one cell; sailing into a buoy pushes it.
 // Moor every buoy on its colour-matched ring inside the move budget.
 // Three.js 0.160.0 via unpkg import map; sim in physics.js.
@@ -7,7 +7,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   VERSION, CHANNELS, DIRS, createState, applyMove, legalMoves,
   mooredFlags, BUOY_KINDS, TIDE_EVERY, ANCHORS_PER_FLIGHT,
-} from './physics.js?v=0.5.1';
+} from './physics.js?v=1.0.0';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);

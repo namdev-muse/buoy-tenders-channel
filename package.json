@@ -1,6 +1,6 @@
 {
   "name": "buoy-tenders-channel",
-  "version": "0.5.1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "The Buoy Tender's Channel \u2014 a 3D dawn-estuary channel-marking puzzle. Sail the tender, push every buoy onto its mooring ring, and mind the rock you cannot haul back from.",
