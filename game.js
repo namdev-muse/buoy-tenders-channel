@@ -1,4 +1,4 @@
-// The Buoy Tender's Channel v0.5.0 — 3D dawn-estuary channel-marking
+// The Buoy Tender's Channel v0.5.1 — 3D dawn-estuary channel-marking
 // puzzle. Sail the tender one cell; sailing into a buoy pushes it.
 // Moor every buoy on its colour-matched ring inside the move budget.
 // Three.js 0.160.0 via unpkg import map; sim in physics.js.
@@ -7,7 +7,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   VERSION, CHANNELS, DIRS, createState, applyMove, legalMoves,
   mooredFlags, BUOY_KINDS, TIDE_EVERY, ANCHORS_PER_FLIGHT,
-} from './physics.js?v=0.5.0';
+} from './physics.js?v=0.5.1';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -799,6 +799,8 @@ let state = createState(level);
 let boardGroup = null;
 let tenderMesh = null;
 let buoyMeshes = [];
+let buoyCellMarkers = [];
+let tenderCellMarker = null;
 let anchorMarkers = [];
 let mooringMeshes = [];
 
@@ -947,6 +949,18 @@ function buildBoard() {
     boardGroup.add(mesh);
     return mesh;
   });
+  // Cell outlines under tender and buoys: exact grid adjacency
+  // must be judgeable in the angled view (M5 playtest caveat).
+  const cellOutline = (color, opacity) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.7, 4),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = Math.PI / 4;
+    m.position.y = 0.032;
+    boardGroup.add(m);
+    return m;
+  };
+  tenderCellMarker = cellOutline(0xfdf3d8, 0.55);
+  buoyCellMarkers = level.buoys.map((b) => cellOutline(COLOR_HEX[b.color], 0.4));
   // Anchor markers: a brass anchor glyph riding beside its buoy,
   // shown only while that buoy is anchored (ownership by proximity
   // + the readout names the buoy).
@@ -1556,6 +1570,20 @@ function animate(now) {
     const phase = settings.flash ? 0 : ((t * 0.3 + chev.userData.row * 0.35) % 1) - 0.5;
     chev.position.x = chev.userData.baseX + chev.userData.dx * phase;
     chev.position.z = chev.userData.baseZ + chev.userData.dz * phase;
+  });
+  // Cell outlines track their owners; a buoy alongside the
+  // tender (Q/E range) burns brighter.
+  if (tenderCellMarker && tenderMesh) {
+    tenderCellMarker.position.set(tenderMesh.position.x, 0.032, tenderMesh.position.z);
+  }
+  buoyCellMarkers.forEach((marker, i) => {
+    if (!buoyMeshes[i]) return;
+    marker.position.set(buoyMeshes[i].position.x, 0.032, buoyMeshes[i].position.z);
+    const adjacent = Math.abs(state.buoys[i].x - state.tender.x) +
+      Math.abs(state.buoys[i].y - state.tender.y) === 1;
+    marker.material.opacity = adjacent ? 0.95 : 0.4;
+    const s = adjacent && !settings.flash ? 1 + Math.sin(t * 4) * 0.04 : 1;
+    marker.scale.set(s, s, 1);
   });
   // Anchor markers ride beside their buoy while anchored.
   anchorMarkers.forEach((marker, i) => {

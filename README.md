@@ -39,7 +39,7 @@ cannot be hauled back.
 
 ![Channel I, First Moorings](docs/screenshots/channel1.png)
 
-## Channels (v0.5.0)
+## Channels (v0.5.1)
 
 | Channel | Name | Buoys | Par | Moves |
 |---|---|---|---|---|
